@@ -1,0 +1,133 @@
+:root{
+  --red:#e10600; --red-dark:#b30500; --red-light:#ff6b6b;
+  --black:#0e0e0e; --dark:#161616; --card:#1b1b1b; --card-2:#222;
+  --white:#fff; --ink:#f4f4f4; --muted:#a8a8a8; --line:#2c2c2c;
+  --input:#232323; --green:#2fbf5a;
+}
+*{box-sizing:border-box}
+html{scrollbar-color:#444 #111}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--black);color:var(--ink);line-height:1.5;-webkit-font-smoothing:antialiased}
+a{color:var(--red-light)}
+button{cursor:pointer;font-family:inherit;transition:filter .15s ease,transform .15s ease,background .15s ease,border-color .15s ease}
+button:hover{filter:brightness(1.12)}
+button:active{transform:translateY(1px)}
+input,select,textarea{width:100%;padding:11px 12px;border:1px solid #3a3a3a;border-radius:10px;font-size:14px;background:var(--input);color:var(--ink)}
+input::placeholder,select::placeholder,textarea::placeholder{color:#888}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--red);border-color:var(--red);outline-offset:1px}
+label{color:var(--red-light);font-weight:700;font-size:13px;display:block;margin:14px 0 5px}
+h1,h2,h3{color:var(--red-light);line-height:1.2}
+h2{font-size:22px;margin:0 0 14px;letter-spacing:-.3px}
+h3{font-size:16px;margin:20px 0 8px}
+
+/* Logo KARATE DIEGO SANTOS (enviada pelo Diego) — circular, com borda vermelha */
+.logo-login{width:120px;height:120px;object-fit:cover;border-radius:50%;border:3px solid var(--red);box-shadow:0 0 0 4px rgba(225,6,0,.25),0 10px 30px rgba(0,0,0,.6);display:block;margin:0 auto 12px}
+.topbar-brand{display:flex;align-items:center;gap:10px}
+.logo-topbar{width:38px;height:38px;object-fit:cover;border-radius:50%;border:2px solid var(--red);flex:none}
+.hero-top{display:flex;gap:32px;align-items:center;justify-content:space-between}
+.hero-text{flex:1;min-width:0}
+.logo-hero{flex:none;width:200px;height:200px;object-fit:cover;border-radius:50%;border:4px solid rgba(255,255,255,.25);box-shadow:0 0 0 6px rgba(225,6,0,.35),0 18px 40px rgba(0,0,0,.55)}
+
+/* Barra superior */
+.topbar{background:#000;color:#fff;padding:10px max(20px,calc((100vw - 1360px)/2));display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-bottom:1px solid #222}
+.topbar strong{color:#fff;letter-spacing:.2px}.topbar strong span{color:var(--red-light)}
+
+/* Hero — estilo do protótipo Muse: fundo escuro em degradê, textura de
+   pontos à direita, título grande, busca em destaque e estatísticas
+   gigantes sobre o hero. */
+.hero{position:relative;overflow:hidden;background:linear-gradient(115deg,#050505 0%,#160000 42%,#4d0000 76%,#a30500 100%);color:#fff;padding:56px max(20px,calc((100vw - 1360px)/2)) 36px}
+.hero::before{content:"";position:absolute;top:-40px;right:-30px;width:52%;height:150%;pointer-events:none;background-image:radial-gradient(circle,rgba(255,255,255,.34) 1.4px,transparent 1.5px);background-size:15px 15px;opacity:.55;-webkit-mask-image:linear-gradient(90deg,transparent,#000 45%);mask-image:linear-gradient(90deg,transparent,#000 45%)}
+.hero::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(640px 240px at 85% 18%,rgba(255,107,107,.30),transparent 70%)}
+.hero-inner{position:relative;z-index:1;max-width:1360px;margin:0 auto}
+.hero-eyebrow{margin:0;color:#ff6b6b!important;font-weight:800;font-size:13px;letter-spacing:2.5px;text-transform:uppercase}
+.hero h1{color:#fff;margin:12px 0 12px;font-size:clamp(38px,5vw,64px);line-height:1.0;letter-spacing:-1.5px;font-weight:800}
+.hero h1 span{color:var(--red-light)}
+.hero-sub{color:#e8e8e8;margin:0 0 20px;font-size:17px}
+.hero-search{max-width:560px;padding:15px 18px!important;font-size:16px;border-radius:14px;border:2px solid rgba(255,255,255,.45);background:#fff;color:#111;box-shadow:0 10px 28px rgba(0,0,0,.45)}
+.hero-search:focus{outline:3px solid var(--red-light);border-color:#fff}
+
+/* Navegação em pílulas abaixo do hero (protótipo) */
+.nav{display:flex;gap:8px;flex-wrap:wrap;padding:14px max(20px,calc((100vw - 1360px)/2));background:#111;border-bottom:2px solid var(--red);position:sticky;top:0;z-index:5}
+.nav button{border:1px solid #3a3a3a;background:#1e1e1e;color:#f0f0f0;padding:9px 16px;border-radius:999px;font-weight:700;font-size:14px}
+.nav button:hover{border-color:var(--red);color:#fff}
+.nav button.active{background:linear-gradient(180deg,#f10a00,#c00500);color:#fff;border-color:var(--red);box-shadow:0 4px 14px rgba(225,6,0,.45)}
+
+.container{max-width:1360px;margin:0 auto;padding:28px 32px 48px}
+
+/* Cartões escuros com profundidade */
+.card{background:linear-gradient(180deg,#1e1e1e,#1a1a1a);border:1px solid var(--line);border-radius:18px;padding:24px 28px;margin-bottom:20px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.card .card{background:#232323;box-shadow:none}
+.card p{margin:8px 0}
+.home-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:20px;align-items:start}
+.home-grid .card{margin-bottom:0}
+
+/* Estatísticas do hero: 7 itens (inclui "A receber") */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.stats-bar{grid-template-columns:repeat(7,minmax(0,1fr));gap:12px;margin-top:30px}
+.stat{background:rgba(10,10,10,.72);color:#fff;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:18px 16px 16px;backdrop-filter:blur(2px)}
+.stat b{font-size:clamp(26px,2.6vw,42px);line-height:1.05;display:block;color:#fff;margin-top:8px;font-weight:800;letter-spacing:-1px}
+.stat-money b{font-size:clamp(20px,1.9vw,28px);letter-spacing:-.5px;white-space:nowrap}
+.stat span{color:var(--red-light);font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.6px}
+.stat .stat-sub{color:#ddd;font-size:12px;text-transform:none;letter-spacing:0;font-weight:400;display:block;margin-top:6px}
+
+/* Mini gráfico por faixa */
+.faixa-grid{grid-template-columns:repeat(5,1fr);gap:18px 22px}
+.faixa-item strong{display:flex;align-items:center;gap:8px;font-size:14px}
+.faixa-dot{flex:none;width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.55);box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.faixa-item .progress{height:12px;margin:10px 0 7px;background:#333}
+.faixa-count{font-weight:700;font-size:14px;color:#eee}
+
+.btn{background:linear-gradient(180deg,#f10a00,#c00500);color:#fff;border:0;padding:11px 18px;border-radius:10px;font-weight:700;font-size:14px;box-shadow:0 4px 14px rgba(225,6,0,.35)}
+.btn.ghost{background:transparent;color:var(--red-light);border:2px solid var(--red);box-shadow:none}
+.btn.dark{background:#2a2a2a;color:#fff;box-shadow:none;border:1px solid #444}
+.btn.small{padding:7px 12px;font-size:13px}
+.btn.green{background:linear-gradient(180deg,#23a24a,#157a30);box-shadow:0 4px 14px rgba(35,162,74,.3)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#333;color:#eee}
+.badge.pago,.badge.confirmado{background:rgba(47,191,90,.22);color:#7be495}
+.badge.pendente,.badge.aguardando{background:rgba(255,200,60,.2);color:#ffd76a}
+.badge.atrasado,.badge.nao_vai{background:rgba(255,80,70,.22);color:#ff9a90}
+.badge.inativo{background:rgba(255,255,255,.14);color:#ddd;border:1px solid #666}
+.linha-inativa{opacity:.65}
+.progress{height:10px;background:#333;border-radius:999px;overflow:hidden}
+.progress i{display:block;height:100%;background:linear-gradient(90deg,#f10a00,#ff6b6b)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{color:var(--red-light);font-size:12px;text-transform:uppercase;letter-spacing:.6px}
+tbody tr:hover{background:#222}
+.avatar{width:72px;height:72px;object-fit:cover;border-radius:50%;border:3px solid var(--red);background:#333}
+.banner{background:rgba(255,200,60,.12);border:1px solid rgba(255,200,60,.45);color:#ffe9a8;padding:12px 16px;border-radius:10px;margin-bottom:16px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.78);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
+.modal>div{background:#1e1e1e;border:1px solid #333;border-radius:16px;padding:20px;max-width:520px;width:100%;max-height:90vh;overflow:auto}
+video{width:100%;border-radius:10px;background:#000}
+.hero-search-wrap{position:relative;max-width:560px}
+.hero-search-wrap .hero-search{max-width:100%}
+.busca-resultados{position:absolute;top:calc(100% + 8px);left:0;right:0;background:#222;color:#f4f4f4;border:1px solid #3a3a3a;border-radius:14px;box-shadow:0 16px 40px rgba(0,0,0,.6);overflow:hidden;z-index:30;text-align:left}
+.busca-item{display:block;width:100%;text-align:left;background:#222;border:0;border-bottom:1px solid #333;padding:11px 15px;cursor:pointer;color:#f4f4f4}
+.busca-item:last-child{border-bottom:0}
+.busca-item:hover{background:#2e2e2e}
+.busca-item strong{display:block;color:#fff;font-size:14px}
+.busca-item span{font-size:13px;color:#aaa}
+.busca-vazio{padding:12px 14px;font-size:14px;color:#aaa}
+ul{padding-left:20px}
+li{margin:4px 0}
+
+@media(max-width:1100px){
+  .stats-bar{grid-template-columns:repeat(4,1fr)}
+  .faixa-grid{grid-template-columns:repeat(3,1fr)}
+  .home-grid{grid-template-columns:1fr}
+  .logo-hero{width:150px;height:150px}
+}
+@media(max-width:640px){
+  .hero{padding:36px 16px 28px}
+  .hero h1{font-size:38px}
+  .hero-top{align-items:flex-start;gap:16px}
+  .logo-hero{width:96px;height:96px;border-width:3px}
+  .hero-search{max-width:100%}
+  .container{padding:18px 14px 32px}
+  .stats-bar{grid-template-columns:repeat(2,1fr)}
+  .stat b{font-size:32px}
+  .faixa-grid{grid-template-columns:repeat(2,1fr)}
+  .card{padding:18px}
+  .nav{overflow-x:auto;flex-wrap:nowrap}
+  .nav button{flex:none}
+}
