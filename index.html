@@ -5,6 +5,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/jpeg" href="/logo.jpg" />
     <title>KARATE DIEGO SANTOS</title>
+    <script>
+      // Se o JavaScript do app falhar antes de renderizar, mostra o erro
+      // na tela em vez de deixar a página preta.
+      window.addEventListener('error', function (e) {
+        if (!e.message && !e.error) return
+        var root = document.getElementById('root')
+        if (!root) return
+        var div = document.createElement('div')
+        div.style.cssText = 'background:#fff;color:#b00020;padding:16px;font:14px sans-serif;white-space:pre-wrap;word-break:break-word'
+        div.textContent = 'ERRO NA PÁGINA: ' + (e.message || e.error) + '\n' + (e.filename || '') + ':' + (e.lineno || '') + ':' + (e.colno || '')
+        root.appendChild(div)
+      })
+      setTimeout(function () {
+        var root = document.getElementById('root')
+        if (root && root.children.length === 0) {
+          var div = document.createElement('div')
+          div.style.cssText = 'background:#fff;color:#b00020;padding:16px;font:14px sans-serif'
+          div.textContent = 'O app não carregou (o JavaScript não executou). Recarregue a página com Ctrl+Shift+R; se continuar, o arquivo do app pode não estar chegando.'
+          root.appendChild(div)
+        }
+      }, 5000)
+    </script>
   </head>
   <body>
     <div id="root"></div>
