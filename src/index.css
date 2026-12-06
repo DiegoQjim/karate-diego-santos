@@ -1,5 +1,5 @@
 :root{
-  --red:#e10600; --red-dark:#b30500; --red-light:#ff6b6b;
+  --red:#1fae4e; --red-dark:#157a30; --red-light:#4ade80;
   --black:#0e0e0e; --dark:#161616; --card:#1b1b1b; --card-2:#222;
   --white:#fff; --ink:#f4f4f4; --muted:#a8a8a8; --line:#2c2c2c;
   --input:#232323; --green:#2fbf5a;
@@ -19,13 +19,13 @@ h1,h2,h3{color:var(--red-light);line-height:1.2}
 h2{font-size:22px;margin:0 0 14px;letter-spacing:-.3px}
 h3{font-size:16px;margin:20px 0 8px}
 
-/* Logo KARATE DIEGO SANTOS (enviada pelo Diego) — circular, com borda vermelha */
-.logo-login{width:120px;height:120px;object-fit:cover;border-radius:50%;border:3px solid var(--red);box-shadow:0 0 0 4px rgba(225,6,0,.25),0 10px 30px rgba(0,0,0,.6);display:block;margin:0 auto 12px}
+/* Logo KARATE DIEGO SANTOS (enviada pelo Diego) — escudo Karate Shotokan ACMK Diego Santos, com borda verde */
+.logo-login{width:120px;height:120px;object-fit:cover;border-radius:18px;border:3px solid var(--red);box-shadow:0 0 0 4px rgba(31,174,78,.25),0 10px 30px rgba(0,0,0,.6);display:block;margin:0 auto 12px}
 .topbar-brand{display:flex;align-items:center;gap:10px}
-.logo-topbar{width:38px;height:38px;object-fit:cover;border-radius:50%;border:2px solid var(--red);flex:none}
+.logo-topbar{width:38px;height:38px;object-fit:cover;border-radius:8px;border:2px solid var(--red);flex:none}
 .hero-top{display:flex;gap:32px;align-items:center;justify-content:space-between}
 .hero-text{flex:1;min-width:0}
-.logo-hero{flex:none;width:200px;height:200px;object-fit:cover;border-radius:50%;border:4px solid rgba(255,255,255,.25);box-shadow:0 0 0 6px rgba(225,6,0,.35),0 18px 40px rgba(0,0,0,.55)}
+.logo-hero{flex:none;width:200px;height:200px;object-fit:cover;border-radius:24px;border:4px solid rgba(255,255,255,.25);box-shadow:0 0 0 6px rgba(31,174,78,.35),0 18px 40px rgba(0,0,0,.55)}
 
 /* Barra superior */
 .topbar{background:#000;color:#fff;padding:10px max(20px,calc((100vw - 1360px)/2));display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-bottom:1px solid #222}
@@ -34,11 +34,11 @@ h3{font-size:16px;margin:20px 0 8px}
 /* Hero — estilo do protótipo Muse: fundo escuro em degradê, textura de
    pontos à direita, título grande, busca em destaque e estatísticas
    gigantes sobre o hero. */
-.hero{position:relative;overflow:hidden;background:linear-gradient(115deg,#050505 0%,#160000 42%,#4d0000 76%,#a30500 100%);color:#fff;padding:56px max(20px,calc((100vw - 1360px)/2)) 36px}
+.hero{position:relative;overflow:hidden;background:linear-gradient(115deg,#050505 0%,#03170c 42%,#0a3d1e 76%,#15803d 100%);color:#fff;padding:56px max(20px,calc((100vw - 1360px)/2)) 36px}
 .hero::before{content:"";position:absolute;top:-40px;right:-30px;width:52%;height:150%;pointer-events:none;background-image:radial-gradient(circle,rgba(255,255,255,.34) 1.4px,transparent 1.5px);background-size:15px 15px;opacity:.55;-webkit-mask-image:linear-gradient(90deg,transparent,#000 45%);mask-image:linear-gradient(90deg,transparent,#000 45%)}
-.hero::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(640px 240px at 85% 18%,rgba(255,107,107,.30),transparent 70%)}
+.hero::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(640px 240px at 85% 18%,rgba(74,222,128,.28),transparent 70%)}
 .hero-inner{position:relative;z-index:1;max-width:1360px;margin:0 auto}
-.hero-eyebrow{margin:0;color:#ff6b6b!important;font-weight:800;font-size:13px;letter-spacing:2.5px;text-transform:uppercase}
+.hero-eyebrow{margin:0;color:#4ade80!important;font-weight:800;font-size:13px;letter-spacing:2.5px;text-transform:uppercase}
 .hero h1{color:#fff;margin:12px 0 12px;font-size:clamp(38px,5vw,64px);line-height:1.0;letter-spacing:-1.5px;font-weight:800}
 .hero h1 span{color:var(--red-light)}
 .hero-sub{color:#e8e8e8;margin:0 0 20px;font-size:17px}
@@ -49,7 +49,7 @@ h3{font-size:16px;margin:20px 0 8px}
 .nav{display:flex;gap:8px;flex-wrap:wrap;padding:14px max(20px,calc((100vw - 1360px)/2));background:#111;border-bottom:2px solid var(--red);position:sticky;top:0;z-index:5}
 .nav button{border:1px solid #3a3a3a;background:#1e1e1e;color:#f0f0f0;padding:9px 16px;border-radius:999px;font-weight:700;font-size:14px}
 .nav button:hover{border-color:var(--red);color:#fff}
-.nav button.active{background:linear-gradient(180deg,#f10a00,#c00500);color:#fff;border-color:var(--red);box-shadow:0 4px 14px rgba(225,6,0,.45)}
+.nav button.active{background:linear-gradient(180deg,#1fae4e,#157a30);color:#fff;border-color:var(--red);box-shadow:0 4px 14px rgba(31,174,78,.45)}
 
 .container{max-width:1360px;margin:0 auto;padding:28px 32px 48px}
 
@@ -76,7 +76,7 @@ h3{font-size:16px;margin:20px 0 8px}
 .faixa-item .progress{height:12px;margin:10px 0 7px;background:#333}
 .faixa-count{font-weight:700;font-size:14px;color:#eee}
 
-.btn{background:linear-gradient(180deg,#f10a00,#c00500);color:#fff;border:0;padding:11px 18px;border-radius:10px;font-weight:700;font-size:14px;box-shadow:0 4px 14px rgba(225,6,0,.35)}
+.btn{background:linear-gradient(180deg,#1fae4e,#157a30);color:#fff;border:0;padding:11px 18px;border-radius:10px;font-weight:700;font-size:14px;box-shadow:0 4px 14px rgba(31,174,78,.35)}
 .btn.ghost{background:transparent;color:var(--red-light);border:2px solid var(--red);box-shadow:none}
 .btn.dark{background:#2a2a2a;color:#fff;box-shadow:none;border:1px solid #444}
 .btn.small{padding:7px 12px;font-size:13px}
@@ -89,7 +89,7 @@ h3{font-size:16px;margin:20px 0 8px}
 .badge.inativo{background:rgba(255,255,255,.14);color:#ddd;border:1px solid #666}
 .linha-inativa{opacity:.65}
 .progress{height:10px;background:#333;border-radius:999px;overflow:hidden}
-.progress i{display:block;height:100%;background:linear-gradient(90deg,#f10a00,#ff6b6b)}
+.progress i{display:block;height:100%;background:linear-gradient(90deg,#1fae4e,#4ade80)}
 table{width:100%;border-collapse:collapse;font-size:14px}
 td,th{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
 th{color:var(--red-light);font-size:12px;text-transform:uppercase;letter-spacing:.6px}
