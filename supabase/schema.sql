@@ -189,6 +189,25 @@ create table if not exists public.contas_diversas (
   created_at timestamptz default now()
 );
 
+-- ============ USUÁRIOS REGISTRADOS (aba Usuários) ============
+-- Registro local dos logins criados dentro do app (aba Usuários).
+-- O login em si vive no Supabase Auth (auth.users); aqui fica só
+-- nome, e-mail, papel, quem criou e quando. A tela de login consulta
+-- esta tabela ANTES de entrar, por isso a leitura anônima é liberada
+-- (só nome/e-mail/papel — nenhuma outra tabela é exposta assim).
+-- Remover um registro daqui NÃO apaga o login: para apagar o login,
+-- remova o usuário em Authentication > Users no painel do Supabase.
+-- Papel: 'Administrador' vê tudo; 'Usuário comum' vê tudo MENOS o
+-- Financeiro (aba Pagamentos e os cartões de resumo financeiro).
+create table if not exists public.usuarios_registrados (
+  id uuid primary key default gen_random_uuid(),
+  email text not null,
+  nome text default '',
+  papel text not null default 'Administrador' check (papel in ('Administrador', 'Usuário comum')),
+  criado_em timestamptz default now(),
+  criado_por text default ''
+);
+
 -- Índices úteis
 create index if not exists idx_alunos_turma on public.alunos(turma_id);
 create index if not exists idx_alunos_nome on public.alunos(nome);
@@ -199,6 +218,7 @@ create index if not exists idx_etapas_campeonato on public.etapas_campeonato(cam
 create index if not exists idx_resultados_etapa on public.resultados_campeonato(etapa_id);
 create index if not exists idx_resultados_aluno on public.resultados_campeonato(aluno_id);
 create index if not exists idx_contas_diversas_venc on public.contas_diversas(vencimento);
+create index if not exists idx_usuarios_registrados_email on public.usuarios_registrados(email);
 
 -- ============ RLS (Row Level Security) ============
 -- Política simples e adequada para 3 administradores autenticados:
@@ -221,6 +241,7 @@ alter table public.campeonatos enable row level security;
 alter table public.etapas_campeonato enable row level security;
 alter table public.resultados_campeonato enable row level security;
 alter table public.contas_diversas enable row level security;
+alter table public.usuarios_registrados enable row level security;
 
 drop policy if exists "admins_all" on public.turmas;
 create policy "admins_all" on public.turmas for all to authenticated using (true) with check (true);
@@ -248,6 +269,12 @@ drop policy if exists "admins_all" on public.resultados_campeonato;
 create policy "admins_all" on public.resultados_campeonato for all to authenticated using (true) with check (true);
 drop policy if exists "admins_all" on public.contas_diversas;
 create policy "admins_all" on public.contas_diversas for all to authenticated using (true) with check (true);
+drop policy if exists "admins_all" on public.usuarios_registrados;
+create policy "admins_all" on public.usuarios_registrados for all to authenticated using (true) with check (true);
+-- Leitura anônima só para a tela de login conferir se o e-mail é um
+-- usuário registrado (antes de entrar não há sessão autenticada).
+drop policy if exists "login_check" on public.usuarios_registrados;
+create policy "login_check" on public.usuarios_registrados for select to anon using (true);
 
 -- ============ MIGRAÇÃO — NOVA NUMERAÇÃO DOS KYUS ============
 -- Nova ordem (confirmada): 8º Branca, 7º Branca ponta amarela, 6º Amarela,
@@ -359,12 +386,19 @@ update public.professores p set graduacoes = (
 ) where p.graduacoes::text like '%º Kyu%';
 
 -- ============ AUTH — 3 ADMINISTRADORES ============
--- O Supabase Auth NÃO é criado por SQL. Faça no painel:
--- Authentication > Users > Add user, um por vez, com e-mail e senha:
+-- O Supabase Auth NÃO é criado por SQL. Os 3 administradores iniciais
+-- foram criados no painel (Authentication > Users > Add user, com
+-- "Auto Confirm User"):
 --   1. diegoqjim@gmail.com
 --   2. digovysk@gmail.com
 --   3. digovysk@hotmail.com
--- Marque "Auto Confirm User" (ou confirme pelo e-mail enviado) para cada um.
--- O app só deixa entrar quem estiver nesta lista (ADMIN_EMAILS em src/types.ts).
--- Para remover um administrador no futuro: apague o usuário em Authentication
--- e retire o e-mail da lista ADMIN_EMAILS, depois faça novo deploy.
+-- Novos usuários de login podem ser criados dentro do app, na aba
+-- Usuários (depois de entrar): o app cria o login no Supabase Auth e
+-- registra nome, e-mail e papel (Administrador ou Usuário comum) na
+-- tabela usuarios_registrados. A tela de login só deixa entrar quem
+-- estiver na lista ADMIN_EMAILS (src/types.ts) ou no registro de
+-- usuários. Quem não tem papel definido é Administrador — os 3
+-- administradores iniciais não perdem acesso.
+-- Para remover um usuário no futuro: apague o login em Authentication
+-- > Users no painel do Supabase e retire o registro na aba Usuários
+-- do app (o registro sozinho não apaga o login).

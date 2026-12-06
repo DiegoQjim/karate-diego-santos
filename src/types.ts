@@ -187,6 +187,7 @@ export interface DB {
   campeonatos: Campeonato[]
   etapasCampeonato: EtapaCampeonato[]
   resultadosCampeonato: ResultadoCampeonato[]
+  usuariosRegistrados: UsuarioRegistrado[]
 }
 
 /** Contas diversas do financeiro: receitas e despesas fora de
@@ -236,6 +237,24 @@ export interface ResultadoCampeonato {
   categoria: string
   colocacao: number // 1 = 1º lugar, 2 = 2º lugar, ...
   criadoEm: string
+}
+
+/** Papel do usuário de login: Administrador vê tudo; Usuário comum
+ * vê tudo MENOS o Financeiro (aba Pagamentos e os cartões de resumo
+ * financeiro da página inicial). */
+export type PapelUsuario = 'Administrador' | 'Usuário comum'
+
+/** Usuários de login criados dentro do app (aba Usuários).
+ * O login em si vive no Supabase Auth; aqui fica só o registro
+ * (nome, e-mail, papel, quem criou e quando), usado também para liberar
+ * o acesso na tela de login. Remover daqui NÃO apaga o login. */
+export interface UsuarioRegistrado {
+  id: string
+  email: string
+  nome: string
+  papel: PapelUsuario
+  criadoEm: string
+  criadoPor: string
 }
 
 export const ADMIN_EMAILS = [

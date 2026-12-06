@@ -12,18 +12,22 @@ import {
   type ExameFaixa,
   type Graduacao,
   type Mensalidade,
+  type PapelUsuario,
   type Professor,
   type Responsavel,
   type ResultadoCampeonato,
   type TipoCampeonato,
   type Turma,
+  type UsuarioRegistrado,
 } from './types'
 import {
+  criarClienteAuthIsolado,
   fileToDataUrl,
   formatarBRL,
   hojeISO,
   isDbVazio,
   isSupabaseConfigured,
+  isUuid,
   loadLocal,
   mailtoLink,
   mascaraCPF,
@@ -39,7 +43,7 @@ import {
   waLink,
 } from './store'
 
-type Tab = 'inicio' | 'turmas' | 'alunos' | 'professores' | 'presenca' | 'pagamentos' | 'convocacoes' | 'campeonatos'
+type Tab = 'inicio' | 'turmas' | 'alunos' | 'professores' | 'presenca' | 'pagamentos' | 'convocacoes' | 'campeonatos' | 'usuarios'
 
 const emptyResp = (): Responsavel => ({ nome: '', parentesco: '', telefone: '', whatsapp: '', email: '' })
 const emptyAluno = (): Aluno => ({
@@ -135,6 +139,10 @@ export default function App() {
   const [abrirAlunoId, setAbrirAlunoId] = useState<string | null>(null)
   const [user, setUser] = useState<string>(() => localStorage.getItem('karate-diego-santos-user') || '')
   const [supaUser, setSupaUser] = useState<string>('')
+  // Papel do usuário logado, vindo do user_metadata da sessão
+  // (definido ao criar o usuário na aba Usuários). Quem não tem papel
+  // definido é Administrador (os 3 admins iniciais não perdem acesso).
+  const [papelSessao, setPapelSessao] = useState<string | null>(null)
   const [loginEmail, setLoginEmail] = useState('')
   const [loginSenha, setLoginSenha] = useState('')
   const [loginMsg, setLoginMsg] = useState('')
@@ -144,8 +152,12 @@ export default function App() {
   useEffect(() => { saveLocal(db); syncToSupabase(db) }, [db])
   useEffect(() => {
     if (!supabase) return
-    supabase.auth.getSession().then(({ data }) => setSupaUser(data.session?.user.email ?? ''))
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSupaUser(s?.user.email ?? ''))
+    const aplicarSessao = (email: string, papel?: string | null) => {
+      setSupaUser(email)
+      setPapelSessao(papel ?? null)
+    }
+    supabase.auth.getSession().then(({ data }) => aplicarSessao(data.session?.user.email ?? '', (data.session?.user.user_metadata as { papel?: string } | undefined)?.papel))
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => aplicarSessao(s?.user.email ?? '', (s?.user.user_metadata as { papel?: string } | undefined)?.papel))
     return () => sub.subscription.unsubscribe()
   }, [])
 
@@ -222,9 +234,9 @@ export default function App() {
   if (isSupabaseConfigured && !supaUser) {
     return (
       <div className="container"><div className="card" style={{ maxWidth: 480, margin: '40px auto' }}>
-        <img src="/logo.jpg" className="logo-login" alt="Logo KARATE DIEGO SANTOS" />
+        <img src="logo.jpg" className="logo-login" alt="Logo KARATE DIEGO SANTOS" />
         <h1>KARATE DIEGO SANTOS</h1><p><strong>Escola de Karatê</strong></p>
-        <p>Entrar com e-mail e senha de administrador. Somente os 3 administradores cadastrados têm acesso.</p>
+        <p>Entrar com e-mail e senha. Somente usuários cadastrados têm acesso.</p>
         <label>E-mail</label>
         <input value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} placeholder="seu@email.com" />
         <label>Senha</label>
@@ -232,19 +244,35 @@ export default function App() {
         {loginMsg && <p>{loginMsg}</p>}
         <div className="row" style={{ marginTop: 12 }}>
           <button className="btn" onClick={async () => {
-            if (!ADMIN_EMAILS.includes(loginEmail.trim().toLowerCase())) { setLoginMsg('Este e-mail não é um administrador do KARATE DIEGO SANTOS.'); return }
+            const emailNorm = loginEmail.trim().toLowerCase()
+            // Só entra quem é administrador inicial ou usuário registrado
+            // (aba Usuários). Num aparelho novo o registro local está vazio,
+            // então confere também direto no Supabase antes de entrar.
+            let permitido = ADMIN_EMAILS.includes(emailNorm) ||
+              db.usuariosRegistrados.some((u) => u.email.toLowerCase() === emailNorm)
+            if (!permitido && supabase) {
+              const { data } = await supabase.from('usuarios_registrados').select('email')
+              permitido = (data ?? []).some((r) => String((r as { email: string }).email).toLowerCase() === emailNorm)
+            }
+            if (!permitido) { setLoginMsg('Este e-mail não é um usuário do KARATE DIEGO SANTOS. Peça a um administrador para criar seu acesso na aba Usuários.'); return }
             const { error } = await supabase!.auth.signInWithPassword({ email: loginEmail.trim(), password: loginSenha })
-            setLoginMsg(error ? `Não foi possível entrar: ${error.message}` : '')
+            if (!error) { setLoginMsg(''); return }
+            const msg = error.message.includes('Invalid login credentials')
+              ? 'E-mail ou senha incorretos.'
+              : error.message.includes('Email not confirmed')
+                ? 'Confirme o e-mail enviado antes do primeiro acesso.'
+                : `Não foi possível entrar: ${error.message}`
+            setLoginMsg(msg)
           }}>Entrar</button>
         </div>
-        <p style={{ fontSize: 13 }}>Primeiro acesso: crie os usuários no Supabase (Authentication → Add user) e envie o link de confirmação, conforme o README.</p>
+        <p style={{ fontSize: 13 }}>Primeiro acesso: um administrador pode criar novos usuários na aba Usuários, depois de entrar.</p>
       </div></div>
     )
   }
   if (!isSupabaseConfigured && !user) {
     return (
       <div className="container"><div className="card" style={{ maxWidth: 520, margin: '40px auto' }}>
-        <img src="/logo.jpg" className="logo-login" alt="Logo KARATE DIEGO SANTOS" />
+        <img src="logo.jpg" className="logo-login" alt="Logo KARATE DIEGO SANTOS" />
         <h1>KARATE DIEGO SANTOS</h1><p><strong>Escola de Karatê</strong></p>
         <div className="banner">Modo local (sem Supabase configurado). Os dados ficam neste navegador. Para uso por 3 administradores em vários aparelhos, configure o Supabase conforme o README.</div>
         <label>Quem está usando? (modo local, sem senha)</label>
@@ -256,14 +284,25 @@ export default function App() {
     )
   }
   const usuarioAtual = supaUser || user
+  // Papel do usuário logado: primeiro o user_metadata da sessão; se não
+  // houver (admins antigos), o registro local por e-mail; sem papel
+  // definido, é Administrador — os 3 admins iniciais não perdem acesso.
+  const papelAtual: PapelUsuario =
+    papelSessao === 'Administrador' || papelSessao === 'Usuário comum'
+      ? papelSessao
+      : (db.usuariosRegistrados.find((u) => u.email.toLowerCase() === usuarioAtual.toLowerCase())?.papel ?? 'Administrador')
+  // Usuário comum não vê o Financeiro: se cair na aba, volta ao Início.
+  useEffect(() => {
+    if (papelAtual !== 'Administrador' && tab === 'pagamentos') setTab('inicio')
+  }, [papelAtual, tab])
 
   return (
     <div>
       <div className="topbar">
-        <span className="topbar-brand"><img src="/logo.jpg" className="logo-topbar" alt="Logo KARATE DIEGO SANTOS" /><strong>KARATE DIEGO SANTOS</strong></span>
-        <span style={{ fontSize: 13 }}>{usuarioAtual} · Administrador · <button className="btn small ghost" onClick={async () => {
+        <span className="topbar-brand"><img src="logo.jpg" className="logo-topbar" alt="Logo KARATE DIEGO SANTOS" /><strong>KARATE DIEGO SANTOS</strong></span>
+        <span style={{ fontSize: 13 }}>{usuarioAtual} · {papelAtual} · <button className="btn small ghost" onClick={async () => {
           if (supabase) await supabase.auth.signOut()
-          localStorage.removeItem('karate-diego-santos-user'); setUser(''); setSupaUser('')
+          localStorage.removeItem('karate-diego-santos-user'); setUser(''); setSupaUser(''); setPapelSessao(null)
         }}>Sair</button></span>
       </div>
 
@@ -289,22 +328,29 @@ export default function App() {
           )}
         </div>
         </div>
-        <img src="/logo.jpg" className="logo-hero" alt="Logo KARATE DIEGO SANTOS" />
+        <img src="logo.jpg" className="logo-hero" alt="Logo KARATE DIEGO SANTOS" />
         </div>
         <div className="grid stats-bar">
           <div className="stat"><span>Alunos ativos</span><b>{alunosAtivos.length}</b></div>
           <div className="stat"><span>Turmas</span><b>{db.turmas.length}</b></div>
           <div className="stat"><span>Presentes hoje</span><b>{presentesHoje}</b></div>
           <div className="stat"><span>Mensalidades pendentes</span><b>{mensPendentes.length}</b></div>
-          <div className="stat stat-money"><span>Recebido no mês</span><b>{formatarBRL(recebidoMes)}</b></div>
-          <div className="stat stat-money"><span>A receber</span><b>{formatarBRL(aReceber)}</b></div>
+          {papelAtual === 'Administrador' && (
+            <>
+              <div className="stat stat-money"><span>Recebido no mês</span><b>{formatarBRL(recebidoMes)}</b></div>
+              <div className="stat stat-money"><span>A receber</span><b>{formatarBRL(aReceber)}</b></div>
+            </>
+          )}
           <div className="stat"><span>Convocados p/ exame</span><b>{convocados.length}</b><span className="stat-sub">{convocadosConfirmados} confirmados · {convocadosAguardando} aguardando</span></div>
         </div>
         </div>
       </div>
 
       <div className="nav">
-        {([['inicio', 'Início'], ['turmas', 'Turmas'], ['alunos', 'Alunos'], ['professores', 'Professores'], ['presenca', 'Presença'], ['pagamentos', 'Pagamentos'], ['convocacoes', 'Convocações'], ['campeonatos', 'Campeonatos']] as [Tab, string][]).map(([k, label]) => (
+        {([['inicio', 'Início'], ['turmas', 'Turmas'], ['alunos', 'Alunos'], ['professores', 'Professores'], ['presenca', 'Presença'], ['pagamentos', 'Pagamentos'], ['convocacoes', 'Convocações'], ['campeonatos', 'Campeonatos'], ['usuarios', 'Usuários']] as [Tab, string][])
+          // Usuário comum não vê o Financeiro (aba Pagamentos).
+          .filter(([k]) => papelAtual === 'Administrador' || k !== 'pagamentos')
+          .map(([k, label]) => (
           <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{label}</button>
         ))}
       </div>
@@ -341,9 +387,10 @@ export default function App() {
         {tab === 'alunos' && <AlunosTab db={db} update={update} filtrados={alunosFiltrados} abrirAlunoId={abrirAlunoId} onAbrirAluno={() => setAbrirAlunoId(null)} />}
         {tab === 'professores' && <ProfessoresTab db={db} update={update} />}
         {tab === 'presenca' && <PresencaTab db={db} update={update} />}
-        {tab === 'pagamentos' && <PagamentosTab db={db} update={update} />}
+        {tab === 'pagamentos' && papelAtual === 'Administrador' && <PagamentosTab db={db} update={update} />}
         {tab === 'convocacoes' && <ConvocacoesTab db={db} update={update} />}
         {tab === 'campeonatos' && <CampeonatosTab db={db} update={update} />}
+        {tab === 'usuarios' && <UsuariosTab db={db} update={update} usuarioAtual={usuarioAtual} />}
       </div>
     </div>
   )
@@ -1298,6 +1345,132 @@ function CampeonatosTab({ db, update }: { db: DB; update: (fn: (d: DB) => DB) =>
           })}
         </AreaImpressao>
       )}
+    </div>
+  )
+}
+
+/** Aba Usuários: o administrador cria novos usuários de login.
+ * A criação usa um segundo client Supabase isolado (sessão só em
+ * memória): a sessão do administrador logado não é trocada nem
+ * encerrada. O login criado fica no Supabase Auth; aqui fica só o
+ * registro (nome, e-mail, papel, quem criou e quando). */
+function UsuariosTab({ db, update, usuarioAtual }: { db: DB; update: (fn: (d: DB) => DB) => void; usuarioAtual: string }) {
+  const [nome, setNome] = useState('')
+  const [email, setEmail] = useState('')
+  const [senha, setSenha] = useState('')
+  const [papel, setPapel] = useState<PapelUsuario>('Usuário comum')
+  const [msg, setMsg] = useState('')
+  const [criando, setCriando] = useState(false)
+  const [acaoMsg, setAcaoMsg] = useState('')
+
+  const criarUsuario = async () => {
+    const emailNorm = email.trim().toLowerCase()
+    if (!nome.trim()) { setMsg('Informe o nome do usuário.'); return }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNorm)) { setMsg('Informe um e-mail válido.'); return }
+    if (senha.length < 6) { setMsg('A senha precisa ter ao menos 6 caracteres.'); return }
+    if (db.usuariosRegistrados.some((u) => u.email.toLowerCase() === emailNorm)) { setMsg('Já existe um usuário registrado com este e-mail.'); return }
+    const clienteIsolado = criarClienteAuthIsolado()
+    if (!clienteIsolado) { setMsg('O Supabase não está configurado neste aparelho, então não é possível criar usuários de login.'); return }
+    setCriando(true); setMsg('')
+    try {
+      const { data, error } = await clienteIsolado.auth.signUp({
+        email: emailNorm,
+        password: senha,
+        options: { data: { nome: nome.trim(), papel } },
+      })
+      if (error) {
+        const m = error.message
+        setMsg(
+          m.includes('User already registered') ? 'Já existe um usuário com este e-mail.'
+          : m.includes('Password should be at least 6 characters') ? 'A senha precisa ter ao menos 6 caracteres.'
+          : m.includes('Unable to validate email address') || m.includes('Invalid email') ? 'E-mail inválido.'
+          : m.includes('Signup is disabled') ? 'O cadastro de novos usuários está desativado no Supabase.'
+          : `Não foi possível criar o usuário: ${m}`,
+        )
+        return
+      }
+      // E-mail já cadastrado: o Supabase não devolve erro, mas devolve
+      // o usuário sem identidades (para não revelar que ele existe).
+      if (data.user && (data.user.identities?.length ?? 0) === 0) {
+        setMsg('Já existe um usuário com este e-mail.')
+        return
+      }
+      if (!data.user) { setMsg('Não foi possível criar o usuário. Tente novamente.'); return }
+      const registro: UsuarioRegistrado = {
+        id: isUuid(data.user.id) ? data.user.id : uid(),
+        email: emailNorm,
+        nome: nome.trim(),
+        papel,
+        criadoEm: hojeISO(),
+        criadoPor: usuarioAtual,
+      }
+      update((d) => { d.usuariosRegistrados.push(registro); return d })
+      setMsg(data.session
+        ? 'Usuário criado e já pode entrar.'
+        : `Usuário criado. Um e-mail de confirmação foi enviado para ${emailNorm}; o novo usuário precisa confirmar antes do primeiro acesso.`)
+      setNome(''); setEmail(''); setSenha(''); setPapel('Usuário comum')
+    } catch (e) {
+      setMsg(`Não foi possível criar o usuário: ${e instanceof Error ? e.message : 'erro desconhecido'}`)
+    } finally {
+      setCriando(false)
+    }
+  }
+
+  const enviarRedefinicao = async (u: UsuarioRegistrado) => {
+    if (!supabase) return
+    setAcaoMsg('')
+    const { error } = await supabase.auth.resetPasswordForEmail(u.email)
+    setAcaoMsg(error ? `Não foi possível enviar o e-mail para ${u.email}: ${error.message}` : `E-mail de redefinição de senha enviado para ${u.email}.`)
+  }
+
+  const removerDoRegistro = (u: UsuarioRegistrado) => {
+    if (!confirm(`Remover ${u.nome} (${u.email}) do registro? Atenção: isso apaga SÓ o registro da lista. O login continua existindo no Supabase e só pode ser removido em Authentication → Users no painel do Supabase.`)) return
+    update((d) => { d.usuariosRegistrados = d.usuariosRegistrados.filter((x) => x.id !== u.id); return d })
+    setAcaoMsg(`${u.nome} foi removido do registro. O login dele continua existindo no Supabase.`)
+  }
+
+  return (
+    <div>
+      <div className="card"><h2>Criar usuário</h2>
+        <p>Cria um login novo para entrar no sistema. O usuário aparece na lista abaixo e já pode entrar com o e-mail e a senha definidos aqui.</p>
+        {!isSupabaseConfigured && <div className="banner">A criação de usuários precisa do Supabase configurado. Neste aparelho o app está em modo local, então não é possível criar logins aqui.</div>}
+        <label>Nome</label><input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome do usuário" disabled={!isSupabaseConfigured} />
+        <label>E-mail</label><input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="seu@email.com" disabled={!isSupabaseConfigured} />
+        <label>Senha (mínimo 6 caracteres)</label><input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} disabled={!isSupabaseConfigured} />
+        <label>Papel</label>
+        <select value={papel} onChange={(e) => setPapel(e.target.value as PapelUsuario)} disabled={!isSupabaseConfigured}>
+          <option value="Usuário comum">Usuário comum — vê tudo, menos o Financeiro</option>
+          <option value="Administrador">Administrador — vê tudo, incluindo o Financeiro</option>
+        </select>
+        {msg && <p>{msg}</p>}
+        <div className="row" style={{ marginTop: 12 }}>
+          <button className="btn" onClick={criarUsuario} disabled={!isSupabaseConfigured || criando}>{criando ? 'Criando…' : 'Criar usuário'}</button>
+        </div>
+      </div>
+
+      <div className="card"><h2>Usuários registrados ({db.usuariosRegistrados.length})</h2>
+        <p style={{ fontSize: 13 }}>Administradores iniciais (criados no painel do Supabase): {ADMIN_EMAILS.join(', ')}.</p>
+        {acaoMsg && <p>{acaoMsg}</p>}
+        {db.usuariosRegistrados.length ? (
+          <table><thead><tr><th>Nome</th><th>E-mail</th><th>Papel</th><th>Criado em</th><th>Criado por</th><th></th></tr></thead>
+          <tbody>{[...db.usuariosRegistrados].sort((a, b) => a.nome.localeCompare(b.nome)).map((u) => (
+            <tr key={u.id}>
+              <td>{u.nome}</td>
+              <td>{u.email}</td>
+              <td>{u.papel}</td>
+              <td>{dataBR(u.criadoEm)}</td>
+              <td>{u.criadoPor || '—'}</td>
+              <td><div className="row">
+                <button className="btn small dark" onClick={() => enviarRedefinicao(u)}>Enviar e-mail de redefinição de senha</button>
+                <button className="btn small ghost" onClick={() => removerDoRegistro(u)}>Remover do registro</button>
+              </div></td>
+            </tr>
+          ))}</tbody></table>
+        ) : (
+          <p>Nenhum usuário criado no app ainda.</p>
+        )}
+        <p style={{ fontSize: 13 }}>“Remover do registro” apaga só o registro desta lista. O login continua existindo no Supabase e só pode ser removido em Authentication → Users no painel do Supabase.</p>
+      </div>
     </div>
   )
 }

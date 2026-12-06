@@ -15,6 +15,33 @@ export const supabase: SupabaseClient | null =
 
 export const isSupabaseConfigured = Boolean(supabase)
 
+/**
+ * Segundo client Supabase isolado, só para criar usuários (aba Usuários).
+ * Sessão só em memória (nunca em localStorage), sem persistência nem
+ * refresh automático: criar um usuário NÃO troca nem encerra a sessão
+ * do administrador logado no client principal. Nunca use service_role
+ * no frontend — a criação usa a anon key pública (auth.signUp).
+ */
+export function criarClienteAuthIsolado(): SupabaseClient | null {
+  if (!supabaseUrl || !supabaseAnonKey) return null
+  const memoria = new Map<string, string>()
+  return createClient(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      storage: {
+        getItem: (k: string) => memoria.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          memoria.set(k, v)
+        },
+        removeItem: (k: string) => {
+          memoria.delete(k)
+        },
+      },
+    },
+  })
+}
+
 export const emptyDB: DB = {
   turmas: [],
   alunos: [],
@@ -27,6 +54,7 @@ export const emptyDB: DB = {
   campeonatos: [],
   etapasCampeonato: [],
   resultadosCampeonato: [],
+  usuariosRegistrados: [],
 }
 
 /**
@@ -143,7 +171,7 @@ function normalizarIds(db: DB): DB {
     if (!mapa.has(id)) mapa.set(id, uid())
     return mapa.get(id)!
   }
-  if (mapa.size === 0 && [...db.turmas, ...db.alunos, ...db.professores, ...db.presencas, ...db.mensalidades, ...db.contasDiversas, ...db.exames, ...db.convocacoes, ...db.campeonatos, ...db.etapasCampeonato, ...db.resultadosCampeonato].every((r) => isUuid(r.id))) {
+  if (mapa.size === 0 && [...db.turmas, ...db.alunos, ...db.professores, ...db.presencas, ...db.mensalidades, ...db.contasDiversas, ...db.exames, ...db.convocacoes, ...db.campeonatos, ...db.etapasCampeonato, ...db.resultadosCampeonato, ...db.usuariosRegistrados].every((r) => isUuid(r.id))) {
     // Caminho rápido: já está tudo em UUID; ainda assim normaliza parcelas.
     db.exames.forEach((e) => {
       e.parcelasDetalhe.forEach((p) => {
@@ -196,6 +224,7 @@ function normalizarIds(db: DB): DB {
     r.etapaId = novoId(r.etapaId)
     r.alunoId = novoId(r.alunoId)
   })
+  db.usuariosRegistrados.forEach((u) => { u.id = novoId(u.id) })
   return db
 }
 
@@ -211,7 +240,8 @@ export const isDbVazio = (db: DB) =>
   !db.convocacoes.length &&
   !db.campeonatos.length &&
   !db.etapasCampeonato.length &&
-  !db.resultadosCampeonato.length
+  !db.resultadosCampeonato.length &&
+  !db.usuariosRegistrados.length
 
 /** Mescla remoto no local sem apagar dados que só existem no local:
  * por coleção, se o local está vazio usa o remoto; senão mantém o local
@@ -234,6 +264,7 @@ export function mergeDBs(local: DB, remoto: DB): DB {
     campeonatos: mesclar(local.campeonatos, remoto.campeonatos),
     etapasCampeonato: mesclar(local.etapasCampeonato, remoto.etapasCampeonato),
     resultadosCampeonato: mesclar(local.resultadosCampeonato, remoto.resultadosCampeonato),
+    usuariosRegistrados: mesclar(local.usuariosRegistrados, remoto.usuariosRegistrados),
   }
 }
 
@@ -383,6 +414,18 @@ export async function syncToSupabase(db: DB) {
         observacao: c.observacao ?? null,
       })),
     )
+    // Registro dos usuários de login criados na aba Usuários.
+    await upsert(
+      'usuarios_registrados',
+      db.usuariosRegistrados.map((u) => ({
+        id: u.id,
+        email: u.email,
+        nome: u.nome,
+        papel: u.papel,
+        criado_em: u.criadoEm || null,
+        criado_por: u.criadoPor,
+      })),
+    )
     await upsert(
       'presencas',
       db.presencas.map((p) => ({
@@ -507,7 +550,7 @@ const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : [])
 export async function syncFromSupabase(): Promise<DB | null> {
   if (!supabase) return null
   try {
-    const [turmas, alunos, professores, mensalidades, contasDiversas, presencas, exames, parcelas, convocacoes, graduacoes, campeonatos, etapasCampeonato, resultadosCampeonato] =
+    const [turmas, alunos, professores, mensalidades, contasDiversas, presencas, exames, parcelas, convocacoes, graduacoes, campeonatos, etapasCampeonato, resultadosCampeonato, usuariosRegistrados] =
       await Promise.all([
         supabase.from('turmas').select('*'),
         supabase.from('alunos').select('*'),
@@ -522,8 +565,9 @@ export async function syncFromSupabase(): Promise<DB | null> {
         supabase.from('campeonatos').select('*'),
         supabase.from('etapas_campeonato').select('*'),
         supabase.from('resultados_campeonato').select('*'),
+        supabase.from('usuarios_registrados').select('*'),
       ])
-    for (const r of [turmas, alunos, professores, mensalidades, contasDiversas, presencas, exames, parcelas, convocacoes, graduacoes, campeonatos, etapasCampeonato, resultadosCampeonato]) {
+    for (const r of [turmas, alunos, professores, mensalidades, contasDiversas, presencas, exames, parcelas, convocacoes, graduacoes, campeonatos, etapasCampeonato, resultadosCampeonato, usuariosRegistrados]) {
       if (r.error) throw r.error
     }
     const gradsPorAluno = new Map<string, Row[]>()
@@ -684,6 +728,14 @@ export async function syncFromSupabase(): Promise<DB | null> {
         categoria: str(r.categoria),
         colocacao: num(r.colocacao, 1),
         criadoEm: str(r.created_at, hojeISO()),
+      })),
+      usuariosRegistrados: ((usuariosRegistrados.data ?? []) as Row[]).map((u) => ({
+        id: str(u.id),
+        email: str(u.email),
+        nome: str(u.nome),
+        papel: (str(u.papel, 'Administrador') === 'Usuário comum' ? 'Usuário comum' : 'Administrador') as never,
+        criadoEm: str(u.criado_em, hojeISO()).slice(0, 10),
+        criadoPor: str(u.criado_por),
       })),
     }
     // Aplica as mesmas normalizações do local (kyu + ids).
