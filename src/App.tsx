@@ -230,6 +230,22 @@ export default function App() {
     (buscaDigitos !== '' && somenteDigitos(a.rgNumero).includes(buscaDigitos)),
   )
 
+    const usuarioAtual = supaUser || user
+  // Papel do usuário logado: primeiro o user_metadata da sessão; se não
+  // houver (admins antigos), o registro local por e-mail; sem papel
+  // definido, é Administrador — os 3 admins iniciais não perdem acesso.
+  const papelAtual: PapelUsuario =
+    papelSessao === 'Administrador' || papelSessao === 'Usuário comum'
+      ? papelSessao
+      : (db.usuariosRegistrados.find((u) => u.email.toLowerCase() === usuarioAtual.toLowerCase())?.papel ?? 'Administrador')
+  // Usuário comum não vê o Financeiro: se cair na aba, volta ao Início.
+  // IMPORTANTE: este useEffect tem que ficar ANTES dos retornos de login
+  // abaixo — hook depois de return quebra a ordem dos hooks e o React
+  // derruba o app com erro #310 ("Rendered more hooks than during the
+  // previous render"), deixando a tela preta depois do login.
+  useEffect(() => {
+    if (papelAtual !== 'Administrador' && tab === 'pagamentos') setTab('inicio')
+  }, [papelAtual, tab])
   // ---------- Auth ----------
   if (isSupabaseConfigured && !supaUser) {
     return (
@@ -283,19 +299,6 @@ export default function App() {
       </div></div>
     )
   }
-  const usuarioAtual = supaUser || user
-  // Papel do usuário logado: primeiro o user_metadata da sessão; se não
-  // houver (admins antigos), o registro local por e-mail; sem papel
-  // definido, é Administrador — os 3 admins iniciais não perdem acesso.
-  const papelAtual: PapelUsuario =
-    papelSessao === 'Administrador' || papelSessao === 'Usuário comum'
-      ? papelSessao
-      : (db.usuariosRegistrados.find((u) => u.email.toLowerCase() === usuarioAtual.toLowerCase())?.papel ?? 'Administrador')
-  // Usuário comum não vê o Financeiro: se cair na aba, volta ao Início.
-  useEffect(() => {
-    if (papelAtual !== 'Administrador' && tab === 'pagamentos') setTab('inicio')
-  }, [papelAtual, tab])
-
   return (
     <div>
       <div className="topbar">
