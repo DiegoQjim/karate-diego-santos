@@ -312,7 +312,7 @@ where (kyu, faixa) in (
   ('4º Kyu', 'Roxa'), ('3º Kyu', 'Marrom'), ('2º Kyu', 'Marrom'));
 -- Históricos guardados em jsonb (coluna graduacoes de alunos/professores):
 -- o mesmo remapeamento por (kyu, faixa) dentro de cada elemento.
-update public.alunos set graduacoes = (
+update public.alunos a set graduacoes = (
   select coalesce(jsonb_agg(jsonb_set(elem, '{kyu}', to_jsonb(case
     when (elem->>'kyu') = '10º Kyu' and (elem->>'faixa') = 'Branca' then '8º Kyu'
     when (elem->>'kyu') = '9º Kyu' and (elem->>'faixa') = 'Branca ponta amarela' then '7º Kyu'
@@ -323,9 +323,9 @@ update public.alunos set graduacoes = (
     when (elem->>'kyu') = '4º Kyu' and (elem->>'faixa') = 'Roxa' then '2º Kyu'
     when (elem->>'kyu') in ('3º Kyu', '2º Kyu') and (elem->>'faixa') = 'Marrom' then '1º Kyu'
     else (elem->>'kyu') end))), '[]'::jsonb)
-  from jsonb_array_elements(graduacoes) as elem
-) where graduacoes::text like '%º Kyu%';
-update public.professores set graduacoes = (
+  from jsonb_array_elements(a.graduacoes) as elem
+) where a.graduacoes::text like '%º Kyu%';
+update public.professores p set graduacoes = (
   select coalesce(jsonb_agg(jsonb_set(elem, '{kyu}', to_jsonb(case
     when (elem->>'kyu') = '10º Kyu' and (elem->>'faixa') = 'Branca' then '8º Kyu'
     when (elem->>'kyu') = '9º Kyu' and (elem->>'faixa') = 'Branca ponta amarela' then '7º Kyu'
@@ -336,8 +336,8 @@ update public.professores set graduacoes = (
     when (elem->>'kyu') = '4º Kyu' and (elem->>'faixa') = 'Roxa' then '2º Kyu'
     when (elem->>'kyu') in ('3º Kyu', '2º Kyu') and (elem->>'faixa') = 'Marrom' then '1º Kyu'
     else (elem->>'kyu') end))), '[]'::jsonb)
-  from jsonb_array_elements(graduacoes) as elem
-) where graduacoes::text like '%º Kyu%';
+  from jsonb_array_elements(p.graduacoes) as elem
+) where p.graduacoes::text like '%º Kyu%';
 
 -- ============ AUTH — 3 ADMINISTRADORES ============
 -- O Supabase Auth NÃO é criado por SQL. Faça no painel:
