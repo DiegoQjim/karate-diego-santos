@@ -118,8 +118,8 @@ create table if not exists public.parcelas_exame (
 alter table public.parcelas_exame add column if not exists pago_em date;
 
 -- Imagem do convite de exame de faixa (anexada à convocação).
-alter table public.convocacoes add column if not exists imagem_data_url text;
-alter table public.convocacoes add column if not exists imagem_nome text;
+-- As colunas imagem_data_url e imagem_nome já estão no CREATE TABLE abaixo;
+-- não é preciso ALTER aqui (num banco novo a tabela ainda não existe).
 
 create table if not exists public.convocacoes (
   id uuid primary key default gen_random_uuid(),
