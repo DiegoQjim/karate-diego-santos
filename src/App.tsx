@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ADMIN_EMAILS,
   ORDEM_FAIXAS,
   faixaDeKyu,
   type Aluno,
   type Campeonato,
+  type ContaDiversa,
   type Convocacao,
   type DB,
   type EtapaCampeonato,
@@ -54,6 +55,34 @@ const emptyProfessor = (): Professor => ({
   kyuAtual: '8º Kyu', faixaAtual: 'Branca', dataGraduacaoAtual: hojeISO(),
   graduacoes: [], papel: 'Professor', ativo: true, criadoEm: hojeISO(),
 })
+
+const emptyContaDiversa = (): ContaDiversa => ({
+  id: uid(), descricao: '', tipo: 'despesa', valor: 0, vencimento: hojeISO(),
+  status: 'pendente', observacao: '',
+})
+
+/** Data ISO (YYYY-MM-DD) → DD/MM/AAAA; vazio vira "—". */
+const dataBR = (iso?: string) => (iso ? iso.split('-').reverse().join('/') : '—')
+
+/** Impressão: monta a área de impressão e chama window.print().
+ * O CSS (@media print em index.css) esconde o resto da página. */
+function useImpressao() {
+  const [imprimindo, setImprimindo] = useState(false)
+  const imprimir = () => setImprimindo(true)
+  useEffect(() => {
+    if (!imprimindo) return
+    const t = setTimeout(() => window.print(), 150)
+    const fim = () => setImprimindo(false)
+    window.addEventListener('afterprint', fim)
+    return () => { clearTimeout(t); window.removeEventListener('afterprint', fim) }
+  }, [imprimindo])
+  return { imprimindo, imprimir }
+}
+
+/** Área que só aparece na impressão (na tela fica escondida). */
+function AreaImpressao({ children }: { children: ReactNode }) {
+  return <div className="area-impressao">{children}</div>
+}
 
 /* Cor de cada faixa, para o gráfico "Alunos por faixa" (visual do protótipo). */
 const FAIXA_CORES: Record<string, string> = {
@@ -477,6 +506,7 @@ function AlunosTab({ db, update, filtrados, abrirAlunoId, onAbrirAluno }: { db: 
   // Alunos inativos NÃO somem da lista: ficam visíveis com o selo "Inativo".
   // O filtro padrão é "Todos"; "Ativos"/"Inativos" só restringem a exibição.
   const [filtroStatus, setFiltroStatus] = useState<'todos' | 'ativos' | 'inativos'>('todos')
+  const { imprimindo, imprimir } = useImpressao()
   const totalAtivos = db.alunos.filter((a) => a.ativo).length
   const totalInativos = db.alunos.length - totalAtivos
   const lista = filtrados.filter((a) => filtroStatus === 'todos' || (filtroStatus === 'ativos' ? a.ativo : !a.ativo))
@@ -498,7 +528,10 @@ function AlunosTab({ db, update, filtrados, abrirAlunoId, onAbrirAluno }: { db: 
       <AniversariantesCard db={db} />
       <div className="card"><div className="row" style={{ justifyContent: 'space-between' }}>
         <h2>Alunos ({lista.length})</h2>
-        <button className="btn" onClick={() => { setDetalhe(null); setForm(emptyAluno()) }}>+ Adicionar aluno</button>
+        <div className="row">
+          <button className="btn dark" onClick={imprimir}>Imprimir relatório de alunos</button>
+          <button className="btn" onClick={() => { setDetalhe(null); setForm(emptyAluno()) }}>+ Adicionar aluno</button>
+        </div>
       </div>
       <div className="row" style={{ marginBottom: 12 }}>
         <label style={{ margin: 0 }}>Mostrar</label>
@@ -527,6 +560,25 @@ function AlunosTab({ db, update, filtrados, abrirAlunoId, onAbrirAluno }: { db: 
       ))}</tbody></table>
       {!lista.length && <p>{filtroStatus === 'inativos' ? 'Nenhum aluno inativo.' : 'Nenhum aluno encontrado. Use a busca no topo ou cadastre o primeiro aluno.'}</p>}
       </div>
+
+      {imprimindo && (
+        <AreaImpressao>
+          <h1>KARATE DIEGO SANTOS — Escola de Karatê</h1>
+          <h2>Relatório de alunos — {dataBR(hojeISO())}</h2>
+          <p>Total: {lista.length} · Ativos: {lista.filter((a) => a.ativo).length} · Inativos: {lista.filter((a) => !a.ativo).length}</p>
+          <table><thead><tr><th>Nome</th><th>Faixa</th><th>Turma</th><th>Telefone/WhatsApp</th><th>Nascimento</th><th>Status</th></tr></thead>
+          <tbody>{lista.map((a) => (
+            <tr key={a.id}>
+              <td>{a.nome}</td>
+              <td>{a.kyuAtual} · {a.faixaAtual}</td>
+              <td>{db.turmas.find((t) => t.id === a.turmaId)?.nome || '—'}</td>
+              <td>{a.whatsapp || a.telefone || '—'}</td>
+              <td>{dataBR(a.dataNascimento)}</td>
+              <td>{a.ativo ? 'Ativo' : 'Inativo'}</td>
+            </tr>
+          ))}</tbody></table>
+        </AreaImpressao>
+      )}
 
       {detalhe && (
         <div className="card"><h2>Ficha do aluno</h2>
@@ -637,7 +689,10 @@ function PresencaTab({ db, update }: { db: DB; update: (fn: (d: DB) => DB) => vo
   const [turmaId, setTurmaId] = useState(db.turmas[0]?.id ?? '')
   const [data, setData] = useState(hojeISO())
   const [marcados, setMarcados] = useState<Record<string, boolean>>({})
+  const { imprimindo, imprimir } = useImpressao()
   const alunos = db.alunos.filter((a) => a.turmaId === turmaId && a.ativo)
+  const alunosOrdenados = [...alunos].sort((a, b) => a.nome.localeCompare(b.nome))
+  const turma = db.turmas.find((t) => t.id === turmaId)
   useEffect(() => {
     const m: Record<string, boolean> = {}
     db.presencas.filter((p) => p.turmaId === turmaId && p.data === data).forEach((p) => { m[p.alunoId] = p.presente })
@@ -661,6 +716,26 @@ function PresencaTab({ db, update }: { db: DB; update: (fn: (d: DB) => DB) => vo
         })
         alert('Chamada salva.')
       }}>Salvar chamada</button>
+      <button className="btn dark" style={{ marginTop: 12 }} onClick={imprimir}>Imprimir ficha de presença</button>
+      {imprimindo && (
+        <AreaImpressao>
+          <h1>KARATE DIEGO SANTOS — Escola de Karatê</h1>
+          <h2>Ficha de presença</h2>
+          <p>Turma: {turma?.nome || '—'} · Data: {dataBR(data)} · Sensei: {turma?.sensei || '—'}</p>
+          <table><thead><tr><th>Nº</th><th>Nome</th><th>Faixa</th><th>Presente</th><th>Ausente</th><th>Assinatura</th></tr></thead>
+          <tbody>{alunosOrdenados.map((a, i) => (
+            <tr key={a.id}>
+              <td>{i + 1}</td>
+              <td>{a.nome}</td>
+              <td>{a.kyuAtual} · {a.faixaAtual}</td>
+              <td>☐</td>
+              <td>☐</td>
+              <td className="print-assinatura"></td>
+            </tr>
+          ))}</tbody></table>
+          {!alunosOrdenados.length && <p>Nenhum aluno ativo nesta turma.</p>}
+        </AreaImpressao>
+      )}
     </div>
   )
 }
@@ -673,6 +748,8 @@ function PagamentosTab({ db, update }: { db: DB; update: (fn: (d: DB) => DB) => 
   const [exParcelas, setExParcelas] = useState(3)
   const [exPrimeiro, setExPrimeiro] = useState(hojeISO())
   const [exData, setExData] = useState(hojeISO())
+  const [contaForm, setContaForm] = useState<ContaDiversa | null>(null)
+  const setC = (patch: Partial<ContaDiversa>) => setContaForm((f) => (f ? { ...f, ...patch } : f))
   const mens = db.mensalidades.filter((m) => m.competencia === competencia)
   const alunoDe = (id: string) => db.alunos.find((a) => a.id === id)
   const contato = (a?: { whatsapp: string; responsavel1: Responsavel }) => a?.responsavel1.whatsapp || a?.whatsapp || ''
@@ -683,8 +760,30 @@ function PagamentosTab({ db, update }: { db: DB; update: (fn: (d: DB) => DB) => 
     const d = new Date(`${exPrimeiro}T12:00:00`); d.setMonth(d.getMonth() + i)
     return { n: i + 1, valor: i === exParcelas - 1 ? resto : base, venc: d.toISOString().slice(0, 10) }
   })
+  // Resumo do mês — mesma definição de "Recebido no mês" do início:
+  // só valores PAGOS no mês, pela data do pagamento.
+  const mesAtual = hojeISO().slice(0, 7)
+  const recebidoMes =
+    db.mensalidades.filter((m) => m.status === 'pago' && (m.pagoEm ? m.pagoEm.slice(0, 7) === mesAtual : m.competencia === mesAtual)).reduce((s, m) => s + m.valor, 0) +
+    db.exames.flatMap((e) => e.parcelasDetalhe.map((p) => ({ p, e }))).filter(({ p, e }) => p.status === 'pago' && (p.pagoEm ? p.pagoEm.slice(0, 7) === mesAtual : e.primeiroVencimento.slice(0, 7) === mesAtual)).reduce((s, { p }) => s + p.valor, 0)
+  const receitasDiversasMes = db.contasDiversas.filter((c) => c.tipo === 'receita' && c.status === 'pago' && c.pagoEm?.slice(0, 7) === mesAtual).reduce((s, c) => s + c.valor, 0)
+  const despesasMes = db.contasDiversas.filter((c) => c.tipo === 'despesa' && c.status === 'pago' && c.pagoEm?.slice(0, 7) === mesAtual).reduce((s, c) => s + c.valor, 0)
+  const saldoMes = recebidoMes + receitasDiversasMes - despesasMes
+  const aReceberDiversas = db.contasDiversas.filter((c) => c.tipo === 'receita' && c.status !== 'pago').reduce((s, c) => s + c.valor, 0)
+  const aPagarDiversas = db.contasDiversas.filter((c) => c.tipo === 'despesa' && c.status !== 'pago').reduce((s, c) => s + c.valor, 0)
+  const contasOrdenadas = [...db.contasDiversas].sort((a, b) => a.vencimento.localeCompare(b.vencimento))
   return (
     <div>
+      <div className="card"><h2>Resumo do mês</h2>
+        <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))' }}>
+          <div className="stat"><span>Recebido no mês</span><b>{formatarBRL(recebidoMes)}</b></div>
+          <div className="stat"><span>Receitas diversas no mês</span><b>{formatarBRL(receitasDiversasMes)}</b></div>
+          <div className="stat"><span>Despesas no mês</span><b>{formatarBRL(despesasMes)}</b></div>
+          <div className="stat"><span>Saldo do mês</span><b>{formatarBRL(saldoMes)}</b></div>
+        </div>
+        <p>A receber (diversas): <strong>{formatarBRL(aReceberDiversas)}</strong> · A pagar (diversas): <strong>{formatarBRL(aPagarDiversas)}</strong></p>
+      </div>
+
       <div className="card"><h2>Mensalidades</h2>
         <label>Competência</label><input type="month" value={competencia} onChange={(e) => setCompetencia(e.target.value)} />
         <button className="btn" onClick={() => {
@@ -742,6 +841,53 @@ function PagamentosTab({ db, update }: { db: DB; update: (fn: (d: DB) => DB) => 
                 <a className="btn small" target="_blank" rel="noreferrer" href={waLink(contato(a), `Olá! KARATE DIEGO SANTOS: parcela ${p.numero} do exame de faixa de ${a?.nome} (${formatarBRL(p.valor)}, vencimento ${p.vencimento}).`)}>Cobrar no WhatsApp</a>
               </li>))}</ul>
           </div>) })}
+      </div>
+
+      <div className="card"><h2>Contas diversas</h2>
+        <p>Receitas e despesas fora da mensalidade e do exame de faixa — aluguel do dojo, material, inscrições, venda de kimono e outras contas.</p>
+        {!contaForm && <button className="btn" onClick={() => setContaForm(emptyContaDiversa())}>+ Adicionar conta</button>}
+        {contaForm && (
+          <div className="card">
+            <h3>{db.contasDiversas.some((c) => c.id === contaForm.id) ? 'Editar conta' : 'Nova conta'}</h3>
+            <label>Descrição</label><input value={contaForm.descricao} onChange={(e) => setC({ descricao: e.target.value })} placeholder="Ex.: Aluguel do dojo, venda de kimono" />
+            <div className="row">
+              <div style={{ flex: 1 }}><label>Tipo</label><select value={contaForm.tipo} onChange={(e) => setC({ tipo: e.target.value as ContaDiversa['tipo'] })}><option value="receita">Receita</option><option value="despesa">Despesa</option></select></div>
+              <div style={{ flex: 1 }}><label>Valor (R$)</label><input type="number" value={contaForm.valor} onChange={(e) => setC({ valor: Number(e.target.value) })} /></div>
+            </div>
+            <div className="row">
+              <div style={{ flex: 1 }}><label>Vencimento</label><input type="date" value={contaForm.vencimento} onChange={(e) => setC({ vencimento: e.target.value })} /></div>
+              <div style={{ flex: 1 }}><label>Status</label><select value={contaForm.status} onChange={(e) => setC({ status: e.target.value as ContaDiversa['status'] })}><option value="pendente">Pendente</option><option value="pago">Pago</option></select></div>
+            </div>
+            <label>Observação (opcional)</label><input value={contaForm.observacao ?? ''} onChange={(e) => setC({ observacao: e.target.value })} />
+            <div className="row" style={{ marginTop: 12 }}>
+              <button className="btn" onClick={() => {
+                if (!contaForm.descricao.trim()) return alert('Informe a descrição da conta.')
+                if (!contaForm.valor || contaForm.valor <= 0) return alert('Informe o valor da conta.')
+                const conta: ContaDiversa = { ...contaForm, pagoEm: contaForm.status === 'pago' ? (contaForm.pagoEm || hojeISO()) : undefined }
+                update((d) => { const i = d.contasDiversas.findIndex((c) => c.id === conta.id); if (i >= 0) d.contasDiversas[i] = conta; else d.contasDiversas.push(conta); return d })
+                setContaForm(null)
+              }}>Salvar conta</button>
+              <button className="btn ghost" onClick={() => setContaForm(null)}>Cancelar</button>
+            </div>
+          </div>
+        )}
+        <table style={{ marginTop: 12 }}><thead><tr><th>Descrição</th><th>Tipo</th><th>Valor</th><th>Vencimento</th><th>Status</th><th>Observação</th><th></th></tr></thead>
+        <tbody>{contasOrdenadas.map((c) => (
+          <tr key={c.id}>
+            <td>{c.descricao}</td>
+            <td><span className={`badge ${c.tipo === 'receita' ? 'pago' : ''}`}>{c.tipo === 'receita' ? 'Receita' : 'Despesa'}</span></td>
+            <td>{formatarBRL(c.valor)}</td>
+            <td>{dataBR(c.vencimento)}</td>
+            <td><span className={`badge ${c.status}`}>{c.status === 'pago' ? 'Pago' : 'Pendente'}</span>{c.pagoEm ? ` · pago em ${dataBR(c.pagoEm)}` : ''}</td>
+            <td>{c.observacao || '—'}</td>
+            <td><div className="row">
+              {c.status !== 'pago' && <button className="btn small green" onClick={() => update((d) => { const x = d.contasDiversas.find((y) => y.id === c.id); if (x) { x.status = 'pago'; x.pagoEm = hojeISO() } return d })}>Marcar pago</button>}
+              <button className="btn small dark" onClick={() => setContaForm(structuredClone(c))}>Editar</button>
+              <button className="btn small ghost" onClick={() => { if (confirm(`Excluir a conta "${c.descricao}"?`)) update((d) => { d.contasDiversas = d.contasDiversas.filter((x) => x.id !== c.id); return d }) }}>Excluir</button>
+            </div></td>
+          </tr>
+        ))}</tbody></table>
+        {!contasOrdenadas.length && <p>Nenhuma conta diversa lançada. Toque em “Adicionar conta”.</p>}
       </div>
     </div>
   )
@@ -828,6 +974,7 @@ function CampeonatosTab({ db, update }: { db: DB; update: (fn: (d: DB) => DB) =>
   const [ano, setAno] = useState(anoAtual)
   const [etapaForm, setEtapaForm] = useState<EtapaCampeonato | null>(null)
   const [resForm, setResForm] = useState<{ etapaId: string; id: string; alunoId: string; categoria: string; colocacao: number } | null>(null)
+  const { imprimindo, imprimir } = useImpressao()
 
   const campeonato = db.campeonatos.find((c) => c.tipo === tipo && c.ano === ano)
   const etapas = (campeonato ? db.etapasCampeonato.filter((e) => e.campeonatoId === campeonato.id) : [])
@@ -868,6 +1015,24 @@ function CampeonatosTab({ db, update }: { db: DB; update: (fn: (d: DB) => DB) =>
     bronze: resumoPorAtleta.reduce((s, r) => s + r.bronze, 0),
     total: resumoPorAtleta.reduce((s, r) => s + r.podios, 0),
   }), [resumoPorAtleta])
+
+  /** Ranking de um campeonato (para impressão): atletas ordenados por
+   * ouro, depois prata, depois bronze — só contam as medalhas (1º, 2º, 3º). */
+  const rankingDoCampeonato = (campeonatoId: string) => {
+    const etapasIds = new Set(db.etapasCampeonato.filter((e) => e.campeonatoId === campeonatoId).map((e) => e.id))
+    const mapa = new Map<string, { ouro: number; prata: number; bronze: number; total: number }>()
+    for (const r of db.resultadosCampeonato.filter((x) => etapasIds.has(x.etapaId))) {
+      const v = mapa.get(r.alunoId) ?? { ouro: 0, prata: 0, bronze: 0, total: 0 }
+      if (r.colocacao === 1) v.ouro++
+      else if (r.colocacao === 2) v.prata++
+      else if (r.colocacao === 3) v.bronze++
+      if (r.colocacao <= 3) v.total++
+      mapa.set(r.alunoId, v)
+    }
+    return [...mapa.entries()]
+      .map(([alunoId, v]) => ({ alunoId, nome: alunoDe(alunoId)?.nome || '—', ...v }))
+      .sort((a, b) => b.ouro - a.ouro || b.prata - a.prata || b.bronze - a.bronze || a.nome.localeCompare(b.nome))
+  }
 
   const criarCampeonato = () => {
     const c: Campeonato = { id: uid(), tipo, ano, criadoEm: hojeISO() }
@@ -951,6 +1116,10 @@ function CampeonatosTab({ db, update }: { db: DB; update: (fn: (d: DB) => DB) =>
             }}>Excluir campeonato</button>
           </div>
         )}
+        <div className="row" style={{ marginTop: 12 }}>
+          <button className="btn dark" onClick={imprimir}>Imprimir ranking</button>
+          <span style={{ fontSize: 13 }}>Imprime o ranking (Estadual e Brasileiro) de {ano}, ordenado por ouro, prata e bronze.</span>
+        </div>
       </div>
 
       {campeonato && (
@@ -1097,6 +1266,37 @@ function CampeonatosTab({ db, update }: { db: DB; update: (fn: (d: DB) => DB) =>
             </li>
           ))}</ul>
         </div>
+      )}
+
+      {imprimindo && (
+        <AreaImpressao>
+          <h1>KARATE DIEGO SANTOS — Escola de Karatê</h1>
+          <h2>Ranking dos campeonatos — {ano}</h2>
+          <p>Impresso em {dataBR(hojeISO())}</p>
+          {(['Estadual', 'Brasileiro'] as TipoCampeonato[]).map((tipoC) => {
+            const camp = db.campeonatos.find((c) => c.tipo === tipoC && c.ano === ano)
+            const ranking = camp ? rankingDoCampeonato(camp.id) : []
+            return (
+              <div key={tipoC}>
+                <h3>Campeonato {tipoC} {ano}</h3>
+                {!ranking.length && <p>Sem colocações registradas.</p>}
+                {!!ranking.length && (
+                  <table><thead><tr><th>Posição</th><th>Atleta</th><th>Ouro</th><th>Prata</th><th>Bronze</th><th>Total</th></tr></thead>
+                  <tbody>{ranking.map((r, i) => (
+                    <tr key={r.alunoId}>
+                      <td>{i + 1}º</td>
+                      <td>{r.nome}</td>
+                      <td>{r.ouro}</td>
+                      <td>{r.prata}</td>
+                      <td>{r.bronze}</td>
+                      <td><strong>{r.total}</strong></td>
+                    </tr>
+                  ))}</tbody></table>
+                )}
+              </div>
+            )
+          })}
+        </AreaImpressao>
       )}
     </div>
   )

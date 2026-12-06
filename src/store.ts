@@ -21,6 +21,7 @@ export const emptyDB: DB = {
   professores: [],
   presencas: [],
   mensalidades: [],
+  contasDiversas: [],
   exames: [],
   convocacoes: [],
   campeonatos: [],
@@ -142,7 +143,7 @@ function normalizarIds(db: DB): DB {
     if (!mapa.has(id)) mapa.set(id, uid())
     return mapa.get(id)!
   }
-  if (mapa.size === 0 && [...db.turmas, ...db.alunos, ...db.professores, ...db.presencas, ...db.mensalidades, ...db.exames, ...db.convocacoes, ...db.campeonatos, ...db.etapasCampeonato, ...db.resultadosCampeonato].every((r) => isUuid(r.id))) {
+  if (mapa.size === 0 && [...db.turmas, ...db.alunos, ...db.professores, ...db.presencas, ...db.mensalidades, ...db.contasDiversas, ...db.exames, ...db.convocacoes, ...db.campeonatos, ...db.etapasCampeonato, ...db.resultadosCampeonato].every((r) => isUuid(r.id))) {
     // Caminho rápido: já está tudo em UUID; ainda assim normaliza parcelas.
     db.exames.forEach((e) => {
       e.parcelasDetalhe.forEach((p) => {
@@ -171,6 +172,7 @@ function normalizarIds(db: DB): DB {
     m.id = novoId(m.id)
     m.alunoId = novoId(m.alunoId)
   })
+  db.contasDiversas.forEach((c) => { c.id = novoId(c.id) })
   db.exames.forEach((e) => {
     const novoExameId = novoId(e.id)
     e.id = novoExameId
@@ -204,6 +206,7 @@ export const isDbVazio = (db: DB) =>
   !db.professores.length &&
   !db.presencas.length &&
   !db.mensalidades.length &&
+  !db.contasDiversas.length &&
   !db.exames.length &&
   !db.convocacoes.length &&
   !db.campeonatos.length &&
@@ -225,6 +228,7 @@ export function mergeDBs(local: DB, remoto: DB): DB {
     professores: mesclar(local.professores, remoto.professores),
     presencas: mesclar(local.presencas, remoto.presencas),
     mensalidades: mesclar(local.mensalidades, remoto.mensalidades),
+    contasDiversas: mesclar(local.contasDiversas, remoto.contasDiversas),
     exames: mesclar(local.exames, remoto.exames),
     convocacoes: mesclar(local.convocacoes, remoto.convocacoes),
     campeonatos: mesclar(local.campeonatos, remoto.campeonatos),
@@ -367,6 +371,19 @@ export async function syncToSupabase(db: DB) {
       })),
     )
     await upsert(
+      'contas_diversas',
+      db.contasDiversas.map((c) => ({
+        id: c.id,
+        descricao: c.descricao,
+        tipo: c.tipo,
+        valor: c.valor,
+        vencimento: c.vencimento,
+        status: c.status,
+        pago_em: c.pagoEm ?? null,
+        observacao: c.observacao ?? null,
+      })),
+    )
+    await upsert(
       'presencas',
       db.presencas.map((p) => ({
         id: p.id,
@@ -490,12 +507,13 @@ const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : [])
 export async function syncFromSupabase(): Promise<DB | null> {
   if (!supabase) return null
   try {
-    const [turmas, alunos, professores, mensalidades, presencas, exames, parcelas, convocacoes, graduacoes, campeonatos, etapasCampeonato, resultadosCampeonato] =
+    const [turmas, alunos, professores, mensalidades, contasDiversas, presencas, exames, parcelas, convocacoes, graduacoes, campeonatos, etapasCampeonato, resultadosCampeonato] =
       await Promise.all([
         supabase.from('turmas').select('*'),
         supabase.from('alunos').select('*'),
         supabase.from('professores').select('*'),
         supabase.from('mensalidades').select('*'),
+        supabase.from('contas_diversas').select('*'),
         supabase.from('presencas').select('*'),
         supabase.from('exames_faixa').select('*'),
         supabase.from('parcelas_exame').select('*'),
@@ -505,7 +523,7 @@ export async function syncFromSupabase(): Promise<DB | null> {
         supabase.from('etapas_campeonato').select('*'),
         supabase.from('resultados_campeonato').select('*'),
       ])
-    for (const r of [turmas, alunos, professores, mensalidades, presencas, exames, parcelas, convocacoes, graduacoes, campeonatos, etapasCampeonato, resultadosCampeonato]) {
+    for (const r of [turmas, alunos, professores, mensalidades, contasDiversas, presencas, exames, parcelas, convocacoes, graduacoes, campeonatos, etapasCampeonato, resultadosCampeonato]) {
       if (r.error) throw r.error
     }
     const gradsPorAluno = new Map<string, Row[]>()
@@ -594,6 +612,16 @@ export async function syncFromSupabase(): Promise<DB | null> {
         vencimento: str(m.vencimento),
         status: str(m.status, 'pendente') as never,
         pagoEm: (m.pago_em as string) || undefined,
+      })),
+      contasDiversas: ((contasDiversas.data ?? []) as Row[]).map((c) => ({
+        id: str(c.id),
+        descricao: str(c.descricao),
+        tipo: (str(c.tipo, 'receita') === 'despesa' ? 'despesa' : 'receita') as never,
+        valor: num(c.valor),
+        vencimento: str(c.vencimento),
+        status: (str(c.status, 'pendente') === 'pago' ? 'pago' : 'pendente') as never,
+        pagoEm: (c.pago_em as string) || undefined,
+        observacao: str(c.observacao) || undefined,
       })),
       exames: ((exames.data ?? []) as Row[]).map((e) => ({
         id: str(e.id),

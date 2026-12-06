@@ -181,11 +181,29 @@ export interface DB {
   professores: Professor[]
   presencas: Presenca[]
   mensalidades: Mensalidade[]
+  contasDiversas: ContaDiversa[]
   exames: ExameFaixa[]
   convocacoes: Convocacao[]
   campeonatos: Campeonato[]
   etapasCampeonato: EtapaCampeonato[]
   resultadosCampeonato: ResultadoCampeonato[]
+}
+
+/** Contas diversas do financeiro: receitas e despesas fora de
+ * mensalidades e exames de faixa (ex.: aluguel do dojo, material,
+ * inscrições, venda de kimono). */
+export type TipoContaDiversa = 'receita' | 'despesa'
+export type StatusContaDiversa = 'pendente' | 'pago'
+
+export interface ContaDiversa {
+  id: string
+  descricao: string
+  tipo: TipoContaDiversa
+  valor: number
+  vencimento: string // YYYY-MM-DD
+  status: StatusContaDiversa
+  pagoEm?: string
+  observacao?: string
 }
 
 /** Campeonatos que a escola disputa no ano: Estadual e Brasileiro.

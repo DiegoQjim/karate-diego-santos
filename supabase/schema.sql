@@ -174,6 +174,21 @@ create table if not exists public.resultados_campeonato (
   created_at timestamptz default now()
 );
 
+-- ============ CONTAS DIVERSAS (financeiro) ============
+-- Receitas e despesas fora de mensalidades e exames de faixa
+-- (ex.: aluguel do dojo, material, inscrições, venda de kimono).
+create table if not exists public.contas_diversas (
+  id uuid primary key default gen_random_uuid(),
+  descricao text not null,
+  tipo text not null check (tipo in ('receita','despesa')),
+  valor numeric(10,2) not null,
+  vencimento date not null,
+  status text not null default 'pendente' check (status in ('pendente','pago')),
+  pago_em date,
+  observacao text default '',
+  created_at timestamptz default now()
+);
+
 -- Índices úteis
 create index if not exists idx_alunos_turma on public.alunos(turma_id);
 create index if not exists idx_alunos_nome on public.alunos(nome);
@@ -183,6 +198,7 @@ create index if not exists idx_presencas_data on public.presencas(data);
 create index if not exists idx_etapas_campeonato on public.etapas_campeonato(campeonato_id);
 create index if not exists idx_resultados_etapa on public.resultados_campeonato(etapa_id);
 create index if not exists idx_resultados_aluno on public.resultados_campeonato(aluno_id);
+create index if not exists idx_contas_diversas_venc on public.contas_diversas(vencimento);
 
 -- ============ RLS (Row Level Security) ============
 -- Política simples e adequada para 3 administradores autenticados:
@@ -204,6 +220,7 @@ alter table public.convocacoes enable row level security;
 alter table public.campeonatos enable row level security;
 alter table public.etapas_campeonato enable row level security;
 alter table public.resultados_campeonato enable row level security;
+alter table public.contas_diversas enable row level security;
 
 drop policy if exists "admins_all" on public.turmas;
 create policy "admins_all" on public.turmas for all to authenticated using (true) with check (true);
@@ -229,6 +246,8 @@ drop policy if exists "admins_all" on public.etapas_campeonato;
 create policy "admins_all" on public.etapas_campeonato for all to authenticated using (true) with check (true);
 drop policy if exists "admins_all" on public.resultados_campeonato;
 create policy "admins_all" on public.resultados_campeonato for all to authenticated using (true) with check (true);
+drop policy if exists "admins_all" on public.contas_diversas;
+create policy "admins_all" on public.contas_diversas for all to authenticated using (true) with check (true);
 
 -- ============ MIGRAÇÃO — NOVA NUMERAÇÃO DOS KYUS ============
 -- Nova ordem (confirmada): 8º Branca, 7º Branca ponta amarela, 6º Amarela,
