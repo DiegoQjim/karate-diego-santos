@@ -141,6 +141,74 @@ export function saveLocal(db: DB) {
   localStorage.setItem(KEY, JSON.stringify(db))
 }
 
+/**
+ * Backup dos dados (exportar/restaurar).
+ * O Supabase, no plano gratuito, NÃO faz backup automático do banco — se
+ * os dados forem apagados, só existe o que foi exportado. Por isso o app
+ * baixa TODOS os dados (turmas, alunos, professores, presenças,
+ * mensalidades, exames, convocações, campeonatos, contas e usuários) num
+ * arquivo JSON, incluindo as fotos e os documentos, que ficam guardados
+ * como base64 dentro do banco. Guardar esse arquivo num lugar seguro
+ * (pendrive, Google Drive, e-mail) é o backup do sistema.
+ * Restaurar lê o arquivo, valida e devolve os dados ao app — a
+ * sincronização automática que já existe envia tudo de volta ao Supabase.
+ * Limite honesto: a restauração recoloca os registros do backup (upsert
+ * por id), mas NÃO apaga registros criados depois do backup.
+ */
+const BACKUP_APP = 'karate-diego-santos'
+const BACKUP_VERSAO = 1
+const BACKUP_CHAVES = Object.keys(emptyDB) as (keyof DB)[]
+
+export function criarBackupJSON(db: DB): string {
+  return JSON.stringify(
+    {
+      app: BACKUP_APP,
+      versao: BACKUP_VERSAO,
+      geradoEm: new Date().toISOString(),
+      dados: db,
+    },
+    null,
+    2,
+  )
+}
+
+export function nomeArquivoBackup(): string {
+  const d = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `backup-${BACKUP_APP}-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.json`
+}
+
+export function baixarBackup(db: DB) {
+  const blob = new Blob([criarBackupJSON(db)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = nomeArquivoBackup()
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
+
+/** Lê um arquivo de backup e devolve o DB, ou null se não for um backup válido deste sistema. */
+export function validarBackupJSON(texto: string): DB | null {
+  try {
+    const parsed = JSON.parse(texto) as unknown
+    if (!parsed || typeof parsed !== 'object') return null
+    const dados = (parsed as { dados?: unknown }).dados
+    if (!dados || typeof dados !== 'object') return null
+    const db: DB = { ...emptyDB }
+    for (const chave of BACKUP_CHAVES) {
+      const valor = (dados as Record<string, unknown>)[chave]
+      if (!Array.isArray(valor)) return null
+      ;(db as unknown as Record<string, unknown>)[chave] = valor
+    }
+    return db
+  } catch {
+    return null
+  }
+}
+
 /** Gera id único no formato UUID — o Supabase usa id uuid, e ids no formato
  * antigo ("mabc123-xyz") eram rejeitados pelo Postgres, o que fazia o
  * syncToSupabase falhar em silêncio e os dados nunca chegarem ao banco. */
