@@ -29,12 +29,14 @@ import {
   isDbVazio,
   isSupabaseConfigured,
   isUuid,
+  limparExclusoesPendentes,
   loadLocal,
   mailtoLink,
   mascaraCPF,
   mascaraRG,
   mascaraTelefone,
   mergeDBs,
+  registrarExclusoes,
   saveLocal,
   somenteDigitos,
   supabase,
@@ -175,7 +177,7 @@ export default function App() {
       setDb((atual) => {
         if (isDbVazio(atual)) {
           if (!isDbVazio(remoto)) setSyncMsg('Dados carregados do Supabase.')
-          return isDbVazio(remoto) ? atual : remoto
+          return isDbVazio(remoto) ? atual : mergeDBs(atual, remoto)
         }
         const mesclado = mergeDBs(atual, remoto)
         return mesclado
@@ -212,6 +214,7 @@ export default function App() {
       `Restaurar o backup de ${arquivo.name}?\n\nO backup tem ${nAlunos} ${nAlunos === 1 ? 'aluno' : 'alunos'}. Os dados atuais serão substituídos pelo conteúdo do backup e enviados ao Supabase. Registros criados depois do backup não são apagados.`,
     )
     if (!ok) return
+    limparExclusoesPendentes()
     setDb(restaurado)
     setSyncMsg('Backup restaurado. Os dados foram enviados ao Supabase.')
   }
@@ -832,6 +835,27 @@ function PagamentosTab({ db, update }: { db: DB; update: (fn: (d: DB) => DB) => 
   const [exData, setExData] = useState(hojeISO())
   const [contaForm, setContaForm] = useState<ContaDiversa | null>(null)
   const setC = (patch: Partial<ContaDiversa>) => setContaForm((f) => (f ? { ...f, ...patch } : f))
+  // Edição de mensalidade (todos os hooks no topo, incondicionais).
+  const [mensEditando, setMensEditando] = useState<string | null>(null)
+  const [mensValor, setMensValor] = useState(0)
+  const [mensVencimento, setMensVencimento] = useState(hojeISO())
+  const [mensCompetencia, setMensCompetencia] = useState(new Date().toISOString().slice(0, 7))
+  const [mensStatus, setMensStatus] = useState<Mensalidade['status']>('pendente')
+  const [mensPagoEm, setMensPagoEm] = useState('')
+  // Edição de exame de faixa.
+  const [exameEditando, setExameEditando] = useState<string | null>(null)
+  const [edExAluno, setEdExAluno] = useState('')
+  const [edExKyu, setEdExKyu] = useState('6º Kyu')
+  const [edExData, setEdExData] = useState(hojeISO())
+  const [edExValor, setEdExValor] = useState(0)
+  const [edExParcelas, setEdExParcelas] = useState(1)
+  const [edExPrimeiro, setEdExPrimeiro] = useState(hojeISO())
+  // Edição de parcela de exame.
+  const [parcelaEditando, setParcelaEditando] = useState<{ exameId: string; parcelaId: string } | null>(null)
+  const [parValor, setParValor] = useState(0)
+  const [parVencimento, setParVencimento] = useState(hojeISO())
+  const [parStatus, setParStatus] = useState<Mensalidade['status']>('pendente')
+  const [parPagoEm, setParPagoEm] = useState('')
   const mens = db.mensalidades.filter((m) => m.competencia === competencia)
   const alunoDe = (id: string) => db.alunos.find((a) => a.id === id)
   const contato = (a?: { whatsapp: string; responsavel1: Responsavel }) => a?.responsavel1.whatsapp || a?.whatsapp || ''
@@ -854,6 +878,7 @@ function PagamentosTab({ db, update }: { db: DB; update: (fn: (d: DB) => DB) => 
   const aReceberDiversas = db.contasDiversas.filter((c) => c.tipo === 'receita' && c.status !== 'pago').reduce((s, c) => s + c.valor, 0)
   const aPagarDiversas = db.contasDiversas.filter((c) => c.tipo === 'despesa' && c.status !== 'pago').reduce((s, c) => s + c.valor, 0)
   const contasOrdenadas = [...db.contasDiversas].sort((a, b) => a.vencimento.localeCompare(b.vencimento))
+  const mensEmEdicao = mensEditando ? db.mensalidades.find((m) => m.id === mensEditando) : undefined
   return (
     <div>
       <div className="card"><h2>Resumo do mês</h2>
@@ -878,6 +903,28 @@ function PagamentosTab({ db, update }: { db: DB; update: (fn: (d: DB) => DB) => 
             return d
           })
         }}>Gerar mensalidades do mês</button>
+        {mensEmEdicao && (
+          <div className="card">
+            <h3>Editar mensalidade — {alunoDe(mensEmEdicao.alunoId)?.nome}</h3>
+            <div className="row">
+              <div style={{ flex: 1 }}><label>Valor (R$)</label><input type="number" value={mensValor} onChange={(e) => setMensValor(Number(e.target.value))} /></div>
+              <div style={{ flex: 1 }}><label>Competência</label><input type="month" value={mensCompetencia} onChange={(e) => setMensCompetencia(e.target.value)} /></div>
+            </div>
+            <div className="row">
+              <div style={{ flex: 1 }}><label>Vencimento</label><input type="date" value={mensVencimento} onChange={(e) => setMensVencimento(e.target.value)} /></div>
+              <div style={{ flex: 1 }}><label>Status</label><select value={mensStatus} onChange={(e) => setMensStatus(e.target.value as Mensalidade['status'])}><option value="pendente">Pendente</option><option value="pago">Pago</option><option value="atrasado">Atrasado</option></select></div>
+              {mensStatus === 'pago' && <div style={{ flex: 1 }}><label>Pago em</label><input type="date" value={mensPagoEm} onChange={(e) => setMensPagoEm(e.target.value)} /></div>}
+            </div>
+            <div className="row" style={{ marginTop: 12 }}>
+              <button className="btn" onClick={() => {
+                if (!mensValor || mensValor <= 0) return alert('Informe o valor da mensalidade.')
+                update((d) => { const x = d.mensalidades.find((y) => y.id === mensEmEdicao.id); if (x) { x.valor = mensValor; x.vencimento = mensVencimento; x.competencia = mensCompetencia; x.status = mensStatus; x.pagoEm = mensStatus === 'pago' ? (mensPagoEm || hojeISO()) : undefined } return d })
+                setMensEditando(null)
+              }}>Salvar alterações</button>
+              <button className="btn ghost" onClick={() => setMensEditando(null)}>Cancelar</button>
+            </div>
+          </div>
+        )}
         <table style={{ marginTop: 12 }}><thead><tr><th>Aluno</th><th>Valor</th><th>Vencimento</th><th>Status</th><th></th></tr></thead>
         <tbody>{mens.map((m) => { const a = alunoDe(m.alunoId); if (!a) return null
           const msg = `Olá! Aqui é do KARATE DIEGO SANTOS. A mensalidade de ${competencia} de ${a.nome} (${formatarBRL(m.valor)}, vencimento ${m.vencimento}) está ${m.status}.`
@@ -885,6 +932,8 @@ function PagamentosTab({ db, update }: { db: DB; update: (fn: (d: DB) => DB) => 
           <td><span className={`badge ${m.status}`}>{m.status}</span></td>
           <td><div className="row">
             {m.status !== 'pago' && <button className="btn small green" onClick={() => update((d) => { const x = d.mensalidades.find((y) => y.id === m.id); if (x) { x.status = 'pago'; x.pagoEm = hojeISO() } return d })}>Marcar pago</button>}
+            <button className="btn small dark" onClick={() => { setMensEditando(m.id); setMensValor(m.valor); setMensVencimento(m.vencimento); setMensCompetencia(m.competencia); setMensStatus(m.status); setMensPagoEm(m.pagoEm ?? hojeISO()) }}>Editar</button>
+            <button className="btn small ghost" onClick={() => { if (confirm(`Excluir mensalidade de ${a.nome} (${m.competencia}, ${formatarBRL(m.valor)})?`)) { registrarExclusoes('mensalidades', [m.id]); if (mensEditando === m.id) setMensEditando(null); update((d) => { d.mensalidades = d.mensalidades.filter((x) => x.id !== m.id); return d }) } }}>Excluir</button>
             <a className="btn small" target="_blank" rel="noreferrer" href={waLink(contato(a), msg)}>Cobrar no WhatsApp</a>
             <a className="btn small ghost" href={mailtoLink(a.responsavel1.email || a.email, `KARATE DIEGO SANTOS - Mensalidade ${competencia} - ${a.nome}`, msg)}>Cobrar por e-mail</a>
           </div></td></tr>) })}</tbody></table>
@@ -913,13 +962,88 @@ function PagamentosTab({ db, update }: { db: DB; update: (fn: (d: DB) => DB) => 
           update((d) => { d.exames.push(exame); return d })
         }}>+ Lançar exame</button>
         {db.exames.map((e) => { const a = alunoDe(e.alunoId); const pagas = e.parcelasDetalhe.filter((p) => p.status === 'pago').length
+          const parcelaEmEdicao = parcelaEditando?.exameId === e.id ? e.parcelasDetalhe.find((p) => p.id === parcelaEditando.parcelaId) : undefined
           return (<div key={e.id} className="card">
             <strong>{a?.nome}</strong> — Exame {e.kyu} · Faixa {e.faixa} — {e.dataExame} — total {formatarBRL(e.valorTotal)}
-            <div className="progress"><i style={{ width: `${(pagas / e.parcelasDetalhe.length) * 100}%` }} /></div>
+            <div className="row" style={{ marginTop: 8 }}>
+              <button className="btn small dark" onClick={() => { setExameEditando(e.id); setEdExAluno(e.alunoId); setEdExKyu(e.kyu); setEdExData(e.dataExame); setEdExValor(e.valorTotal); setEdExParcelas(Math.min(12, Math.max(1, e.parcelas))); setEdExPrimeiro(e.primeiroVencimento) }}>Editar exame</button>
+              <button className="btn small ghost" onClick={() => { if (confirm(`Excluir o exame de ${a?.nome} (${e.kyu}, total ${formatarBRL(e.valorTotal)})? As ${e.parcelasDetalhe.length} parcelas também serão excluídas.`)) { registrarExclusoes('parcelas_exame', e.parcelasDetalhe.map((p) => p.id)); registrarExclusoes('exames_faixa', [e.id]); if (exameEditando === e.id) setExameEditando(null); if (parcelaEditando?.exameId === e.id) setParcelaEditando(null); update((d) => { d.exames = d.exames.filter((x) => x.id !== e.id); return d }) } }}>Excluir exame</button>
+            </div>
+            {exameEditando === e.id && (
+              <div className="card">
+                <h3>Editar exame — {a?.nome}</h3>
+                <label>Aluno</label><select value={edExAluno} onChange={(ev) => setEdExAluno(ev.target.value)}>{db.alunos.filter((x) => x.ativo || x.id === e.alunoId).map((x) => <option key={x.id} value={x.id}>{x.nome}{x.ativo ? '' : ' (inativo)'}</option>)}</select>
+                <label>Kyu do exame</label><select value={edExKyu} onChange={(ev) => setEdExKyu(ev.target.value)}>{ORDEM_FAIXAS.map((k) => <option key={k.kyu} value={k.kyu}>{k.kyu} — Faixa {k.faixa}</option>)}</select>
+                <label>Data do exame</label><input type="date" value={edExData} onChange={(ev) => setEdExData(ev.target.value)} />
+                <label>Valor total do exame (R$)</label><input type="number" value={edExValor} onChange={(ev) => setEdExValor(Number(ev.target.value))} />
+                <label>Condição de pagamento</label><select value={edExParcelas} onChange={(ev) => setEdExParcelas(Number(ev.target.value))}>{[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => <option key={n} value={n}>{n === 1 ? 'À vista' : `${n}x`}</option>)}</select>
+                <label>Vencimento da primeira parcela</label><input type="date" value={edExPrimeiro} onChange={(ev) => setEdExPrimeiro(ev.target.value)} />
+                <p>Se o valor, o número de parcelas ou o primeiro vencimento mudar, as parcelas não pagas são recalculadas; as já pagas ficam como estão.</p>
+                <div className="row" style={{ marginTop: 12 }}>
+                  <button className="btn" onClick={() => {
+                    if (!edExAluno) return alert('Escolha um aluno.')
+                    if (!edExValor || edExValor <= 0) return alert('Informe o valor total do exame.')
+                    const mudouParcelamento = edExValor !== e.valorTotal || edExParcelas !== Math.min(12, Math.max(1, e.parcelas)) || edExPrimeiro !== e.primeiroVencimento
+                    let novasParcelas = e.parcelasDetalhe
+                    if (mudouParcelamento) {
+                      const baseEd = Math.floor((edExValor / edExParcelas) * 100) / 100
+                      const restoEd = Math.round((edExValor - baseEd * (edExParcelas - 1)) * 100) / 100
+                      const substituidas: string[] = []
+                      novasParcelas = Array.from({ length: edExParcelas }, (_, i) => {
+                        const numero = i + 1
+                        const existente = e.parcelasDetalhe.find((p) => p.numero === numero)
+                        if (existente?.status === 'pago') return existente
+                        if (existente) substituidas.push(existente.id)
+                        const dt = new Date(`${edExPrimeiro}T12:00:00`); dt.setMonth(dt.getMonth() + i)
+                        return { id: uid(), exameId: e.id, numero, valor: i === edExParcelas - 1 ? restoEd : baseEd, vencimento: dt.toISOString().slice(0, 10), status: 'pendente' as const }
+                      })
+                      // Parcelas além do novo número: pagas são mantidas
+                      // (histórico), não pagas são excluídas.
+                      for (const p of e.parcelasDetalhe) {
+                        if (p.numero > edExParcelas) {
+                          if (p.status === 'pago') novasParcelas.push(p)
+                          else substituidas.push(p.id)
+                        }
+                      }
+                      novasParcelas.sort((x, y) => x.numero - y.numero)
+                      registrarExclusoes('parcelas_exame', substituidas)
+                    }
+                    const parcelasFinais = structuredClone(novasParcelas)
+                    update((d) => { const x = d.exames.find((y) => y.id === e.id); if (x) { x.alunoId = edExAluno; x.kyu = edExKyu; x.faixa = faixaDeKyu(edExKyu); x.dataExame = edExData; x.valorTotal = edExValor; x.primeiroVencimento = edExPrimeiro; x.parcelasDetalhe = parcelasFinais; x.parcelas = parcelasFinais.length } return d })
+                    setExameEditando(null)
+                  }}>Salvar alterações</button>
+                  <button className="btn ghost" onClick={() => setExameEditando(null)}>Cancelar</button>
+                </div>
+              </div>
+            )}
+            <div className="progress"><i style={{ width: `${e.parcelasDetalhe.length ? (pagas / e.parcelasDetalhe.length) * 100 : 0}%` }} /></div>
             <span>{pagas}/{e.parcelasDetalhe.length} parcelas pagas</span>
+            {parcelaEmEdicao && (
+              <div className="card">
+                <h3>Editar parcela {parcelaEmEdicao.numero} — {a?.nome}</h3>
+                <div className="row">
+                  <div style={{ flex: 1 }}><label>Valor (R$)</label><input type="number" value={parValor} onChange={(ev) => setParValor(Number(ev.target.value))} /></div>
+                  <div style={{ flex: 1 }}><label>Vencimento</label><input type="date" value={parVencimento} onChange={(ev) => setParVencimento(ev.target.value)} /></div>
+                </div>
+                <div className="row">
+                  <div style={{ flex: 1 }}><label>Status</label><select value={parStatus} onChange={(ev) => setParStatus(ev.target.value as Mensalidade['status'])}><option value="pendente">Pendente</option><option value="pago">Pago</option><option value="atrasado">Atrasado</option></select></div>
+                  {parStatus === 'pago' && <div style={{ flex: 1 }}><label>Pago em</label><input type="date" value={parPagoEm} onChange={(ev) => setParPagoEm(ev.target.value)} /></div>}
+                </div>
+                <div className="row" style={{ marginTop: 12 }}>
+                  <button className="btn" onClick={() => {
+                    if (!parValor || parValor <= 0) return alert('Informe o valor da parcela.')
+                    update((d) => { const ex = d.exames.find((x) => x.id === e.id); const par = ex?.parcelasDetalhe.find((y) => y.id === parcelaEmEdicao.id); if (par) { par.valor = parValor; par.vencimento = parVencimento; par.status = parStatus; par.pagoEm = parStatus === 'pago' ? (parPagoEm || hojeISO()) : undefined } return d })
+                    setParcelaEditando(null)
+                  }}>Salvar alterações</button>
+                  <button className="btn ghost" onClick={() => setParcelaEditando(null)}>Cancelar</button>
+                </div>
+              </div>
+            )}
             <ul>{e.parcelasDetalhe.map((p) => (
               <li key={p.id}>Parcela {p.numero}: {formatarBRL(p.valor)} — {p.vencimento} — <span className={`badge ${p.status}`}>{p.status}</span>{' '}
                 {p.status !== 'pago' && <button className="btn small green" onClick={() => update((d) => { const ex = d.exames.find((x) => x.id === e.id); const par = ex?.parcelasDetalhe.find((y) => y.id === p.id); if (par) { par.status = 'pago'; par.pagoEm = hojeISO() } return d })}>Marcar pago</button>}{' '}
+                <button className="btn small dark" onClick={() => { setParcelaEditando({ exameId: e.id, parcelaId: p.id }); setParValor(p.valor); setParVencimento(p.vencimento); setParStatus(p.status); setParPagoEm(p.pagoEm ?? hojeISO()) }}>Editar</button>{' '}
+                <button className="btn small ghost" onClick={() => { if (confirm(`Excluir a parcela ${p.numero} do exame de ${a?.nome} (${formatarBRL(p.valor)})?`)) { registrarExclusoes('parcelas_exame', [p.id]); if (parcelaEditando?.parcelaId === p.id) setParcelaEditando(null); update((d) => { const ex = d.exames.find((x) => x.id === e.id); if (ex) { ex.parcelasDetalhe = ex.parcelasDetalhe.filter((y) => y.id !== p.id); ex.parcelas = ex.parcelasDetalhe.length } return d }) } }}>Excluir</button>{' '}
                 <a className="btn small" target="_blank" rel="noreferrer" href={waLink(contato(a), `Olá! KARATE DIEGO SANTOS: parcela ${p.numero} do exame de faixa de ${a?.nome} (${formatarBRL(p.valor)}, vencimento ${p.vencimento}).`)}>Cobrar no WhatsApp</a>
               </li>))}</ul>
           </div>) })}
@@ -939,6 +1063,7 @@ function PagamentosTab({ db, update }: { db: DB; update: (fn: (d: DB) => DB) => 
             <div className="row">
               <div style={{ flex: 1 }}><label>Vencimento</label><input type="date" value={contaForm.vencimento} onChange={(e) => setC({ vencimento: e.target.value })} /></div>
               <div style={{ flex: 1 }}><label>Status</label><select value={contaForm.status} onChange={(e) => setC({ status: e.target.value as ContaDiversa['status'] })}><option value="pendente">Pendente</option><option value="pago">Pago</option></select></div>
+              {contaForm.status === 'pago' && <div style={{ flex: 1 }}><label>Pago em</label><input type="date" value={contaForm.pagoEm ?? hojeISO()} onChange={(e) => setC({ pagoEm: e.target.value })} /></div>}
             </div>
             <label>Observação (opcional)</label><input value={contaForm.observacao ?? ''} onChange={(e) => setC({ observacao: e.target.value })} />
             <div className="row" style={{ marginTop: 12 }}>
@@ -964,8 +1089,8 @@ function PagamentosTab({ db, update }: { db: DB; update: (fn: (d: DB) => DB) => 
             <td>{c.observacao || '—'}</td>
             <td><div className="row">
               {c.status !== 'pago' && <button className="btn small green" onClick={() => update((d) => { const x = d.contasDiversas.find((y) => y.id === c.id); if (x) { x.status = 'pago'; x.pagoEm = hojeISO() } return d })}>Marcar pago</button>}
-              <button className="btn small dark" onClick={() => setContaForm(structuredClone(c))}>Editar</button>
-              <button className="btn small ghost" onClick={() => { if (confirm(`Excluir a conta "${c.descricao}"?`)) update((d) => { d.contasDiversas = d.contasDiversas.filter((x) => x.id !== c.id); return d }) }}>Excluir</button>
+              <button className="btn small dark" onClick={() => setContaForm({ ...structuredClone(c), pagoEm: c.pagoEm ?? hojeISO() })}>Editar</button>
+              <button className="btn small ghost" onClick={() => { if (confirm(`Excluir a conta "${c.descricao}"?`)) { registrarExclusoes('contas_diversas', [c.id]); update((d) => { d.contasDiversas = d.contasDiversas.filter((x) => x.id !== c.id); return d }) } }}>Excluir</button>
             </div></td>
           </tr>
         ))}</tbody></table>
